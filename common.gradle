@@ -1,0 +1,97 @@
+// LongHotbar 各版本共用的构建逻辑（由 versions/<mc版本>/build.gradle 引用）。
+final int mcVersion = project.mcVersion
+final boolean unobfuscated = mcVersion >= 26_00_00
+
+apply plugin: unobfuscated ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
+apply plugin: 'com.replaymod.preprocess'
+
+base {
+	archivesName = project.archives_base_name + '-' + project.minecraft_version
+}
+version = project.mod_version
+group = project.maven_group
+
+repositories {
+	mavenLocal()
+	mavenCentral()
+	maven {
+		url 'https://maven.aliyun.com/nexus/content/groups/public'
+	}
+	maven {
+		url 'https://repository.hanbings.io/proxy'
+	}
+	maven {
+		url 'https://jitpack.io'
+	}
+	maven {
+		url 'https://maven.fabricmc.net/'
+	}
+}
+
+dependencies {
+	minecraft("com.mojang:minecraft:${project.minecraft_version}") {
+		transitive = false
+	}
+	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
+	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+}
+
+def modResourcesVersion = project.mod_version
+def modResourcesMinecraftDependency = project.findProperty('minecraft_dependency') ?: project.minecraft_version
+
+processResources {
+	inputs.property "version", modResourcesVersion
+	inputs.property "minecraft_version", modResourcesMinecraftDependency
+
+	filesMatching("fabric.mod.json") {
+		expand(
+				"version": modResourcesVersion,
+				"minecraft_version": modResourcesMinecraftDependency
+		)
+	}
+}
+
+tasks.withType(JavaCompile).configureEach {
+	it.options.release = 25
+	options.encoding = "UTF-8"
+	options.compilerArgs << "-Xmaxerrs" << "10000"
+}
+
+java {
+	sourceCompatibility = JavaVersion.VERSION_25
+	targetCompatibility = JavaVersion.VERSION_25
+}
+
+tasks.named("runClient", JavaExec) {
+	def isJbr = (System.getProperty("java.vendor", "") + System.getProperty("java.vm.name", ""))
+			.toLowerCase().contains("jetbrains")
+	if (isJbr) {
+		jvmArgs("-XX:+AllowEnhancedClassRedefinition")
+	}
+	jvmArgs("-XX:-OmitStackTraceInFastThrow",
+			"-Dmixin.debug.export=true",
+			"-Xmx4G", "-Xms1G")
+}
+
+// 运行目录按版本拆分到根目录 run/<mc版本>/
+loom {
+	def devUsername = (project.findProperty("dev_username") ?: "Dev").toString()
+
+	runConfigs.configureEach {
+		ideConfigGenerated = true
+		runDir "../../run/${project.minecraft_version}"
+		if (name == "client") {
+			programArgs("--username", devUsername)
+		}
+	}
+}
+
+jar {
+	def license = rootProject.file('LICENSE')
+	def licenseSuffix = project.base.archivesName.get()
+	if (license.isFile()) {
+		from(license) {
+			rename { "${it}_${licenseSuffix}" }
+		}
+	}
+}

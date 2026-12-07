@@ -1,0 +1,13 @@
+{
+  "key.category.long-hotbar.main": "扩展快捷栏 (LongHotbar)",
+  "key.long-hotbar.toggle": "启用 / 停用扩展快捷栏",
+  "key.long-hotbar.next_row": "切换到下一栏",
+  "key.long-hotbar.prev_row": "切换到上一栏",
+  "key.long-hotbar.toggle_layout": "切换纵向 / 横向排版",
+  "key.long-hotbar.reset_mapping": "重置视觉对齐",
+  "message.long-hotbar.enabled": "扩展快捷栏：已开启",
+  "message.long-hotbar.disabled": "扩展快捷栏：已关闭",
+  "message.long-hotbar.layout.vertical": "扩展快捷栏排版：纵向堆叠",
+  "message.long-hotbar.layout.horizontal": "扩展快捷栏排版：横向超长",
+  "message.long-hotbar.reset_mapping": "扩展快捷栏：已重新对齐当前背包排布"
+}

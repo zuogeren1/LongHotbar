@@ -1,0 +1,16 @@
+{
+	"required": true,
+	"minVersion": "0.8",
+	"package": "me.zuogeren.longhotbar.mixin",
+	"compatibilityLevel": "JAVA_21",
+	"mixins": [],
+	"client": [
+		"HotbarHudMixin",
+		"HotbarMouseMixin",
+		"HotbarMinecraftMixin",
+		"MultiPlayerGameModeAccessor"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}

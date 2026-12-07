@@ -1,0 +1,86 @@
+// LongHotbar 根构建脚本：多版本预处理节点、客户端便捷入口与产物汇总。
+// 各版本的公共构建逻辑在 common.gradle。
+plugins {
+	id 'net.fabricmc.fabric-loom' version "${loom_version}" apply false
+
+	// https://github.com/ReplayMod/preprocessor
+	// https://github.com/Fallen-Breath/preprocessor
+	id 'com.replaymod.preprocess' version 'c5abb4fb12'
+}
+
+// 版本节点：26.1 -> 260100，26.2 -> 260200，26.3 -> 260300。
+// 根节点见 versions/mainProject（26.3，src 原样编译），其它版本由预处理器沿 link 链生成。
+preprocess {
+	strictExtraMappings = false
+
+	def mc261 = createNode('26.1', 26_01_00, '')
+	def mc262 = createNode('26.2', 26_02_00, '')
+	def mc263 = createNode('26.3', 26_03_00, '')
+
+	mc261.link(mc262, file('versions/mapping-26.1-26.2.txt'))
+	mc262.link(mc263, file('versions/mapping-26.2-26.3.txt'))
+
+	for (final def node in getNodes()) {
+		findProject(node.project).ext.mcVersion = node.mcVersion
+	}
+}
+
+// 预处理器会读取相邻版本工程的 compileClasspath；显式让 preprocessCode 依赖根节点的 compileJava，
+// 避免 Gradle 报 "Resolution of the configuration ':26.3:compileClasspath' was attempted without an exclusive lock"。
+gradle.projectsEvaluated {
+	subprojects.each { p ->
+		p.tasks.matching { it.name == 'preprocessCode' }.configureEach { t ->
+			subprojects.findAll { it != p && !it.tasks.names.contains('preprocessCode') }.each { other ->
+				other.tasks.matching { it.name == 'compileJava' }.configureEach { ct ->
+					t.dependsOn(ct)
+				}
+			}
+		}
+	}
+}
+
+subprojects {
+	tasks.matching { it.name.startsWith('preprocess') }.configureEach {
+		notCompatibleWithConfigurationCache("preprocess plugin holds a Project reference")
+	}
+}
+
+def targetVersions = new groovy.json.JsonSlurper().parseText(file('settings.json').text).versions
+targetVersions.each { v ->
+	def suffix = v.replace('.', '')
+	tasks.register("client${suffix}") { dependsOn(":${v}:runClient") }
+}
+
+// 把各版本 build/libs 下最终 jar 汇总到根 build/libs。
+def gatherJars = tasks.register('gatherJars', Copy) {
+	subprojects.each { p ->
+		from(p.layout.buildDirectory.dir('libs')) {
+			include '*.jar'
+			exclude '*-dev.jar', '*-sources.jar', '*-thin.jar'
+		}
+	}
+	into(layout.buildDirectory.dir('libs'))
+	duplicatesStrategy = DuplicatesStrategy.INCLUDE
+	doFirst { println 'Gathering LongHotbar builds' }
+}
+
+gradle.projectsEvaluated {
+	def buildTasks = subprojects.collect { p -> p.tasks.named('build') }
+	gatherJars.configure { mustRunAfter(buildTasks) }
+	subprojects.each { p ->
+		p.tasks.matching { it.name == 'build' }.configureEach { t ->
+			t.finalizedBy(gatherJars)
+		}
+	}
+}
+
+tasks.register('buildAndGather') {
+	dependsOn gatherJars
+	subprojects {
+		dependsOn project.tasks.named('build').get()
+	}
+}
+
+tasks.register('build') {
+	dependsOn 'buildAndGather'
+}

@@ -1,0 +1,26 @@
+{
+	"schemaVersion": 1,
+	"id": "long-hotbar",
+	"version": "${version}",
+	"name": "LongHotbar",
+	"description": "在屏幕上同时显示并直接使用多行快捷栏（支持纵向堆叠与横向超长拼接）。",
+	"authors": [
+		"zuogeren"
+	],
+	"license": "GPL-3.0-or-later",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"me.zuogeren.longhotbar.LongHotbarMod"
+		]
+	},
+	"mixins": [
+		"longhotbar.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.19.5",
+		"minecraft": "${minecraft_version}",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

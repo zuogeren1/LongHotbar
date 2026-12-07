@@ -1,0 +1,13 @@
+{
+  "key.category.long-hotbar.main": "LongHotbar",
+  "key.long-hotbar.toggle": "Toggle Extended Hotbar",
+  "key.long-hotbar.next_row": "Next Hotbar Row",
+  "key.long-hotbar.prev_row": "Previous Hotbar Row",
+  "key.long-hotbar.toggle_layout": "Toggle Vertical / Horizontal Layout",
+  "key.long-hotbar.reset_mapping": "Reset Visual Row Mapping",
+  "message.long-hotbar.enabled": "LongHotbar: Enabled",
+  "message.long-hotbar.disabled": "LongHotbar: Disabled",
+  "message.long-hotbar.layout.vertical": "LongHotbar Layout: Vertical Stack",
+  "message.long-hotbar.layout.horizontal": "LongHotbar Layout: Horizontal Long Bar",
+  "message.long-hotbar.reset_mapping": "LongHotbar: Re-aligned to physical inventory"
+}
