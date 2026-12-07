@@ -32,3 +32,6 @@ replay_*.log
 
 # AI agent rules (local only)
 AGENTS.md
+
+# showcase art (local only)
+art/
