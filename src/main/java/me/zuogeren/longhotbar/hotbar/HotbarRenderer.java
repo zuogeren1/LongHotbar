@@ -3,6 +3,8 @@ package me.zuogeren.longhotbar.hotbar;
 import java.util.List;
 import me.zuogeren.longhotbar.LongHotbarMod;
 import me.zuogeren.longhotbar.config.LongHotbarConfig;
+import me.zuogeren.longhotbar.ui.HotbarLayoutEditorScreen;
+import me.zuogeren.longhotbar.util.ClientScreens;
 import net.minecraft.client.AttackIndicatorStatus;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
@@ -32,8 +34,10 @@ public final class HotbarRenderer {
     private static final Identifier HOTBAR_ATTACK_INDICATOR_PROGRESS_SPRITE =
             Identifier.withDefaultNamespace("hud/hotbar_attack_indicator_progress");
 
-    private static final int VANILLA_HOTBAR_WIDTH = 182;
-    private static final int HOTBAR_HEIGHT = 22;
+    public static final int VANILLA_HOTBAR_WIDTH = 182;
+    public static final int HOTBAR_HEIGHT = 22;
+    public static final int OFFHAND_WIDTH = 22;
+    public static final int OFFHAND_HEIGHT = 24;
     private static final int SLOT_STEP = 20;
     private static final int SLOTS_PER_BAR = 9;
     private static final int CENTER_HUD_HALF_WIDTH = 96;
@@ -45,6 +49,9 @@ public final class HotbarRenderer {
             return;
         }
         Minecraft mc = Minecraft.getInstance();
+        if (ClientScreens.current(mc) instanceof HotbarLayoutEditorScreen) {
+            return;
+        }
         if (!(mc.getCameraEntity() instanceof Player player) || mc.gameMode == null) {
             return;
         }
@@ -60,12 +67,28 @@ public final class HotbarRenderer {
             return;
         }
 
-        LayoutMetrics metrics = computeMetrics(mc, graphics.guiWidth(), graphics.guiHeight(), player, config, displayed);
         ItemStack offhand = player.getOffhandItem();
         HumanoidArm offhandArm = player.getMainArm().getOpposite();
-
         HotbarRowType selectedRow = controller.effectiveSelectedRow(displayed);
         int selectedCol = controller.selectedColumn();
+
+        if (config.layoutMode == HotbarLayoutMode.CUSTOM) {
+            renderCustom(
+                    graphics,
+                    mc,
+                    deltaTracker,
+                    player,
+                    controller,
+                    config,
+                    displayed,
+                    selectedRow,
+                    selectedCol,
+                    offhand,
+                    offhandArm);
+            return;
+        }
+
+        LayoutMetrics metrics = computeMetrics(mc, graphics.guiWidth(), graphics.guiHeight(), player, config, displayed);
 
         graphics.pose().pushMatrix();
         graphics.pose().translate(metrics.anchorX, metrics.anchorY);
@@ -108,6 +131,95 @@ public final class HotbarRenderer {
         }
     }
 
+    /** 在布局编辑器中绘制单条快捷栏实时预览（无存档时也能绘制纯贴图框）。 */
+    public static void renderEditorBar(
+            GuiGraphicsExtractor graphics,
+            Minecraft mc,
+            HotbarRowType row,
+            int customX,
+            int customY,
+            LongHotbarConfig config) {
+        float scale = customScale(config);
+        float anchorX = graphics.guiWidth() / 2.0F + config.offsetX + customX;
+        float anchorY = (float) graphics.guiHeight() + config.offsetY + customY;
+        int barLeft = -VANILLA_HOTBAR_WIDTH / 2;
+        int barTop = -HOTBAR_HEIGHT;
+
+        Player player = mc.getCameraEntity() instanceof Player p ? p : mc.player;
+        HotbarController controller = LongHotbarMod.controller();
+        boolean hasWorldContext = player != null && mc.gameMode != null && controller != null;
+        boolean drawSelection = hasWorldContext
+                ? controller.effectiveSelectedRow(controller.displayedRows()) == row
+                : row == HotbarRowType.HOTBAR;
+        int selectedCol = hasWorldContext ? controller.selectedColumn() : 0;
+
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(anchorX, anchorY);
+        if (scale != 1.0F) {
+            graphics.pose().scale(scale, scale);
+        }
+        try {
+            graphics.blitSprite(
+                    RenderPipelines.GUI_TEXTURED, HOTBAR_SPRITE, barLeft, barTop, VANILLA_HOTBAR_WIDTH, HOTBAR_HEIGHT);
+            if (drawSelection) {
+                graphics.blitSprite(
+                        RenderPipelines.GUI_TEXTURED,
+                        HOTBAR_SELECTION_SPRITE,
+                        barLeft - 1 + selectedCol * SLOT_STEP,
+                        barTop - 1,
+                        24,
+                        23);
+            }
+            if (hasWorldContext) {
+                HumanoidArm offhandArm = player.getMainArm().getOpposite();
+                if (row == HotbarRowType.HOTBAR && config.layoutMode != HotbarLayoutMode.CUSTOM) {
+                    drawAttackIndicator(graphics, mc, offhandArm, barLeft, barLeft + VANILLA_HOTBAR_WIDTH, barTop);
+                }
+                Inventory inventory = player.getInventory();
+                int seed = 1 + row.ordinal() * SLOTS_PER_BAR;
+                for (int col = 0; col < SLOTS_PER_BAR; col++) {
+                    int itemX = barLeft + 3 + col * SLOT_STEP;
+                    int itemY = barTop + 3;
+                    ItemStack stack = controller.resolveVisualItem(inventory, row, col);
+                    extractSlot(graphics, mc, itemX, itemY, DeltaTracker.ZERO, player, stack, seed++);
+                }
+            }
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    /** 在布局编辑器中绘制独立副手槽预览（即使当前副手为空也绘制边框以便拖动）。 */
+    public static void renderEditorOffhand(
+            GuiGraphicsExtractor graphics,
+            Minecraft mc,
+            int customX,
+            int customY,
+            LongHotbarConfig config) {
+        float scale = customScale(config);
+        float anchorX = graphics.guiWidth() / 2.0F + config.offsetX + customX;
+        float anchorY = (float) graphics.guiHeight() + config.offsetY + customY;
+
+        Player player = mc.getCameraEntity() instanceof Player p ? p : mc.player;
+        HumanoidArm offhandArm = player != null ? player.getMainArm().getOpposite() : HumanoidArm.LEFT;
+        ItemStack offhand = player != null ? player.getOffhandItem() : ItemStack.EMPTY;
+
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(anchorX, anchorY);
+        if (scale != 1.0F) {
+            graphics.pose().scale(scale, scale);
+        }
+        try {
+            drawStandaloneOffhand(graphics, mc, DeltaTracker.ZERO, player, offhand, offhandArm, 900);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    public static float customScale(LongHotbarConfig config) {
+        return (float) Math.max(0.25D, config.scaling);
+    }
+
     /** 计算上方原版 HUD（血量/经验/定位/物品名/ActionBar）需要上移的像素数；未启用或无需避让时返回 0。 */
     public static float computeVerticalHudShift(Minecraft mc) {
         if (!LongHotbarMod.isActive()) {
@@ -124,9 +236,14 @@ public final class HotbarRenderer {
             return 0.0F;
         }
 
+        LongHotbarConfig config = LongHotbarMod.config();
         int guiWidth = mc.getWindow().getGuiScaledWidth();
         int guiHeight = mc.getWindow().getGuiScaledHeight();
-        LayoutMetrics metrics = computeMetrics(mc, guiWidth, guiHeight, player, LongHotbarMod.config(), displayed);
+        if (config.layoutMode == HotbarLayoutMode.CUSTOM) {
+            return computeCustomHudShift(mc, guiWidth, guiHeight, player, config, displayed);
+        }
+
+        LayoutMetrics metrics = computeMetrics(mc, guiWidth, guiHeight, player, config, displayed);
 
         float centerX = guiWidth / 2.0F;
         float screenLeft = metrics.anchorX + metrics.localLeft * metrics.scale;
@@ -138,6 +255,133 @@ public final class HotbarRenderer {
         float screenTop = metrics.anchorY + metrics.localTop * metrics.scale;
         float vanillaTop = guiHeight - (float) HOTBAR_HEIGHT;
         return Math.max(0.0F, vanillaTop - screenTop);
+    }
+
+    private static float computeCustomHudShift(
+            Minecraft mc,
+            int guiWidth,
+            int guiHeight,
+            Player player,
+            LongHotbarConfig config,
+            List<HotbarRowType> displayed) {
+        float scale = customScale(config);
+        float centerX = guiWidth / 2.0F;
+        float vanillaTop = guiHeight - (float) HOTBAR_HEIGHT;
+        float maxShift = 0.0F;
+
+        ItemStack offhand = player.getOffhandItem();
+        HumanoidArm offhandArm = player.getMainArm().getOpposite();
+        boolean hasOffhand = !offhand.isEmpty();
+        boolean hasIndicator = mc.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR;
+        int extraLeft = (hasOffhand && offhandArm == HumanoidArm.LEFT)
+                ? 29
+                : (hasIndicator && offhandArm == HumanoidArm.RIGHT ? 22 : 0);
+        int extraRight = (hasOffhand && offhandArm == HumanoidArm.RIGHT)
+                ? 29
+                : (hasIndicator && offhandArm == HumanoidArm.LEFT ? 22 : 0);
+
+        for (HotbarRowType row : displayed) {
+            float anchorX = centerX + config.offsetX + config.customRowX(row);
+            float anchorY = (float) guiHeight + config.offsetY + config.customRowY(row);
+            float halfLeft = VANILLA_HOTBAR_WIDTH / 2.0F + (row == HotbarRowType.HOTBAR && hasIndicator && offhandArm == HumanoidArm.RIGHT ? 22 : 0);
+            float halfRight = VANILLA_HOTBAR_WIDTH / 2.0F + (row == HotbarRowType.HOTBAR && hasIndicator && offhandArm == HumanoidArm.LEFT ? 22 : 0);
+            float screenLeft = anchorX - halfLeft * scale;
+            float screenRight = anchorX + halfRight * scale;
+            if (screenRight <= centerX - CENTER_HUD_HALF_WIDTH || screenLeft >= centerX + CENTER_HUD_HALF_WIDTH) {
+                continue;
+            }
+            float screenTop = anchorY - HOTBAR_HEIGHT * scale;
+            // 仅对位于屏幕底部 HUD 区域内的快捷栏避让，避免放在屏幕顶部的自定义栏把血条顶出画面
+            if (anchorY > vanillaTop - 110.0F && screenTop < guiHeight) {
+                maxShift = Math.max(maxShift, vanillaTop - screenTop);
+            }
+        }
+        if (hasOffhand) {
+            float offhandAnchorX = centerX + config.offsetX + config.customOffhandX;
+            float offhandAnchorY = (float) guiHeight + config.offsetY + config.customOffhandY;
+            float offhandLeft = offhandAnchorX - (OFFHAND_WIDTH / 2.0F) * scale;
+            float offhandRight = offhandAnchorX + (OFFHAND_WIDTH / 2.0F) * scale;
+            float offhandTop = offhandAnchorY - (OFFHAND_HEIGHT - 1) * scale;
+            if (offhandRight > centerX - CENTER_HUD_HALF_WIDTH
+                    && offhandLeft < centerX + CENTER_HUD_HALF_WIDTH
+                    && offhandAnchorY > vanillaTop - 110.0F
+                    && offhandTop < guiHeight) {
+                maxShift = Math.max(maxShift, vanillaTop - offhandTop);
+            }
+        }
+        return maxShift;
+    }
+
+    private static void renderCustom(
+            GuiGraphicsExtractor graphics,
+            Minecraft mc,
+            DeltaTracker deltaTracker,
+            Player player,
+            HotbarController controller,
+            LongHotbarConfig config,
+            List<HotbarRowType> displayed,
+            HotbarRowType selectedRow,
+            int selectedCol,
+            ItemStack offhand,
+            HumanoidArm offhandArm) {
+        float scale = customScale(config);
+        int barLeft = -VANILLA_HOTBAR_WIDTH / 2;
+        int barTop = -HOTBAR_HEIGHT;
+        Inventory inventory = player.getInventory();
+        int seed = 1;
+
+        for (HotbarRowType row : displayed) {
+            float anchorX = graphics.guiWidth() / 2.0F + config.offsetX + config.customRowX(row);
+            float anchorY = (float) graphics.guiHeight() + config.offsetY + config.customRowY(row);
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(anchorX, anchorY);
+            if (scale != 1.0F) {
+                graphics.pose().scale(scale, scale);
+            }
+            try {
+                graphics.blitSprite(
+                        RenderPipelines.GUI_TEXTURED,
+                        HOTBAR_SPRITE,
+                        barLeft,
+                        barTop,
+                        VANILLA_HOTBAR_WIDTH,
+                        HOTBAR_HEIGHT);
+                if (row == selectedRow) {
+                    graphics.blitSprite(
+                            RenderPipelines.GUI_TEXTURED,
+                            HOTBAR_SELECTION_SPRITE,
+                            barLeft - 1 + selectedCol * SLOT_STEP,
+                            barTop - 1,
+                            24,
+                            23);
+                }
+                if (row == HotbarRowType.HOTBAR) {
+                    drawAttackIndicator(graphics, mc, offhandArm, barLeft, barLeft + VANILLA_HOTBAR_WIDTH, barTop);
+                }
+                for (int col = 0; col < SLOTS_PER_BAR; col++) {
+                    int itemX = barLeft + 3 + col * SLOT_STEP;
+                    ItemStack stack = controller.resolveVisualItem(inventory, row, col);
+                    extractSlot(graphics, mc, itemX, barTop + 3, deltaTracker, player, stack, seed++);
+                }
+            } finally {
+                graphics.pose().popMatrix();
+            }
+        }
+
+        if (!offhand.isEmpty()) {
+            float offhandAnchorX = graphics.guiWidth() / 2.0F + config.offsetX + config.customOffhandX;
+            float offhandAnchorY = (float) graphics.guiHeight() + config.offsetY + config.customOffhandY;
+            graphics.pose().pushMatrix();
+            graphics.pose().translate(offhandAnchorX, offhandAnchorY);
+            if (scale != 1.0F) {
+                graphics.pose().scale(scale, scale);
+            }
+            try {
+                drawStandaloneOffhand(graphics, mc, deltaTracker, player, offhand, offhandArm, seed++);
+            } finally {
+                graphics.pose().popMatrix();
+            }
+        }
     }
 
     private static void renderVertical(
@@ -293,7 +537,38 @@ public final class HotbarRenderer {
                         RenderPipelines.GUI_TEXTURED, HOTBAR_OFFHAND_RIGHT_SPRITE, barRight, barTop - 1, 29, 24);
             }
         }
-        if (mc.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR) {
+        drawAttackIndicator(graphics, mc, offhandArm, barLeft, barRight, barTop);
+    }
+
+    private static void drawStandaloneOffhand(
+            GuiGraphicsExtractor graphics,
+            Minecraft mc,
+            DeltaTracker deltaTracker,
+            Player player,
+            ItemStack offhand,
+            HumanoidArm offhandArm,
+            int seed) {
+        int spriteY = -HOTBAR_HEIGHT - 1;
+        if (offhandArm == HumanoidArm.LEFT) {
+            graphics.blitSprite(
+                    RenderPipelines.GUI_TEXTURED, HOTBAR_OFFHAND_LEFT_SPRITE, -OFFHAND_WIDTH / 2, spriteY, 29, 24);
+        } else {
+            graphics.blitSprite(
+                    RenderPipelines.GUI_TEXTURED, HOTBAR_OFFHAND_RIGHT_SPRITE, -OFFHAND_WIDTH / 2 - 7, spriteY, 29, 24);
+        }
+        if (player != null && !offhand.isEmpty()) {
+            extractSlot(graphics, mc, -8, -HOTBAR_HEIGHT + 3, deltaTracker, player, offhand, seed);
+        }
+    }
+
+    private static void drawAttackIndicator(
+            GuiGraphicsExtractor graphics,
+            Minecraft mc,
+            HumanoidArm offhandArm,
+            int barLeft,
+            int barRight,
+            int barTop) {
+        if (mc.options.attackIndicator().get() == AttackIndicatorStatus.HOTBAR && mc.player != null) {
             float attackStrengthScale = mc.player.getAttackStrengthScale(0.0F);
             if (attackStrengthScale < 1.0F) {
                 int y = barTop + 2;

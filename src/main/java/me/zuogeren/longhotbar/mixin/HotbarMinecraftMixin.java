@@ -29,4 +29,11 @@ public abstract class HotbarMinecraftMixin {
         }
         original.call(instance, slot);
     }
+
+    @Inject(method = "pickBlockOrEntity()V", at = @At("HEAD"), cancellable = true)
+    private void longHotbar$onPickBlockOrEntity(CallbackInfo ci) {
+        if (LongHotbarMod.isActive() && LongHotbarMod.controller().onPickBlockOrEntity()) {
+            ci.cancel();
+        }
+    }
 }

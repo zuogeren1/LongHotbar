@@ -33,4 +33,15 @@ public final class ClientScreens {
     public static boolean hasScreenOrOverlay(Minecraft mc) {
         return current(mc) != null || overlay(mc) != null;
     }
+
+    public static void setScreen(Minecraft mc, Screen screen) {
+        if (mc == null) {
+            return;
+        }
+//#if MC >= 260200
+        mc.gui.setScreen(screen);
+//#else
+//$$         mc.setScreen(screen);
+//#endif
+    }
 }

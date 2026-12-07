@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import me.zuogeren.longhotbar.hotbar.HotbarLayoutMode;
+import me.zuogeren.longhotbar.hotbar.HotbarRowType;
 import me.zuogeren.longhotbar.hotbar.HotbarSwitchMode;
 import me.zuogeren.longhotbar.hotbar.HotbarVerticalDirection;
 import net.fabricmc.loader.api.FabricLoader;
@@ -22,8 +23,8 @@ public final class LongHotbarConfig {
     private static final Path CONFIG_PATH =
             FabricLoader.getInstance().getConfigDir().resolve("long-hotbar.json");
 
-    public boolean enabled = false;
-    public HotbarLayoutMode layoutMode = HotbarLayoutMode.VERTICAL;
+    public boolean enabled = true;
+    public HotbarLayoutMode layoutMode = HotbarLayoutMode.HORIZONTAL;
     public HotbarVerticalDirection verticalDirection = HotbarVerticalDirection.TOP_TO_BOTTOM;
     public boolean showBottomRow = true;
     public boolean showMiddleRow = false;
@@ -36,6 +37,17 @@ public final class LongHotbarConfig {
     public int offsetX = 0;
     public int offsetY = 0;
     public int verticalRowGap = 0;
+    public int customHotbarX = 0;
+    public int customHotbarY = 0;
+    public int customBottomRowX = 0;
+    public int customBottomRowY = -22;
+    public int customMiddleRowX = 0;
+    public int customMiddleRowY = -44;
+    public int customTopRowX = 0;
+    public int customTopRowY = -66;
+    public int customOffhandX = -109;
+    public int customOffhandY = 0;
+    public boolean editorSnapEnabled = true;
 
     public static LongHotbarConfig load() {
         LongHotbarConfig config = null;
@@ -56,7 +68,7 @@ public final class LongHotbarConfig {
 
     public void sanitize() {
         if (layoutMode == null) {
-            layoutMode = HotbarLayoutMode.VERTICAL;
+            layoutMode = HotbarLayoutMode.HORIZONTAL;
         }
         if (verticalDirection == null) {
             verticalDirection = HotbarVerticalDirection.TOP_TO_BOTTOM;
@@ -73,6 +85,70 @@ public final class LongHotbarConfig {
         offsetX = clampInt(offsetX, -1000, 1000);
         offsetY = clampInt(offsetY, -1000, 1000);
         verticalRowGap = clampInt(verticalRowGap, 0, 8);
+        customHotbarX = clampInt(customHotbarX, -2000, 2000);
+        customHotbarY = clampInt(customHotbarY, -2000, 2000);
+        customBottomRowX = clampInt(customBottomRowX, -2000, 2000);
+        customBottomRowY = clampInt(customBottomRowY, -2000, 2000);
+        customMiddleRowX = clampInt(customMiddleRowX, -2000, 2000);
+        customMiddleRowY = clampInt(customMiddleRowY, -2000, 2000);
+        customTopRowX = clampInt(customTopRowX, -2000, 2000);
+        customTopRowY = clampInt(customTopRowY, -2000, 2000);
+        customOffhandX = clampInt(customOffhandX, -2000, 2000);
+        customOffhandY = clampInt(customOffhandY, -2000, 2000);
+    }
+
+    public int customRowX(HotbarRowType row) {
+        return switch (row) {
+            case HOTBAR -> customHotbarX;
+            case BACKPACK_BOTTOM -> customBottomRowX;
+            case BACKPACK_MIDDLE -> customMiddleRowX;
+            case BACKPACK_TOP -> customTopRowX;
+        };
+    }
+
+    public int customRowY(HotbarRowType row) {
+        return switch (row) {
+            case HOTBAR -> customHotbarY;
+            case BACKPACK_BOTTOM -> customBottomRowY;
+            case BACKPACK_MIDDLE -> customMiddleRowY;
+            case BACKPACK_TOP -> customTopRowY;
+        };
+    }
+
+    public void setCustomRowPosition(HotbarRowType row, int x, int y) {
+        int clampedX = clampInt(x, -2000, 2000);
+        int clampedY = clampInt(y, -2000, 2000);
+        switch (row) {
+            case HOTBAR -> {
+                customHotbarX = clampedX;
+                customHotbarY = clampedY;
+            }
+            case BACKPACK_BOTTOM -> {
+                customBottomRowX = clampedX;
+                customBottomRowY = clampedY;
+            }
+            case BACKPACK_MIDDLE -> {
+                customMiddleRowX = clampedX;
+                customMiddleRowY = clampedY;
+            }
+            case BACKPACK_TOP -> {
+                customTopRowX = clampedX;
+                customTopRowY = clampedY;
+            }
+        }
+    }
+
+    public void resetCustomRowPositions() {
+        customHotbarX = 0;
+        customHotbarY = 0;
+        customBottomRowX = 0;
+        customBottomRowY = -22;
+        customMiddleRowX = 0;
+        customMiddleRowY = -44;
+        customTopRowX = 0;
+        customTopRowY = -66;
+        customOffhandX = -109;
+        customOffhandY = 0;
     }
 
     public void save() {

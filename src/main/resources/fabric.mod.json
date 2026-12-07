@@ -12,6 +12,9 @@
 	"entrypoints": {
 		"client": [
 			"me.zuogeren.longhotbar.LongHotbarMod"
+		],
+		"modmenu": [
+			"me.zuogeren.longhotbar.compat.modmenu.LongHotbarModMenuIntegration"
 		]
 	},
 	"mixins": [
@@ -22,5 +25,9 @@
 		"minecraft": "${minecraft_version}",
 		"java": ">=25",
 		"fabric-api": "*"
+	},
+	"suggests": {
+		"cloth-config": "*",
+		"modmenu": "*"
 	}
 }

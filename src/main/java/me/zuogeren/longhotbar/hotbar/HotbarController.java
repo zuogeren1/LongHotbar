@@ -11,10 +11,15 @@ import me.zuogeren.longhotbar.util.ClientScreens;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ScrollWheelHandler;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.joml.Vector2i;
 
 /**
@@ -247,6 +252,88 @@ public final class HotbarController {
         return true;
     }
 
+    /**
+     * 响应中键拾取方块/实体（Pick Item）：若目标物品已位于当前展示的扩展快捷栏中，
+     * 直接将选中框移动至该物品所在栏位并立即切换过去，避免原版服务端将背包物品强行抽换到当前热键槽。
+     *
+     * @return true 表示已由控制器接管并取消原版拾取发包；false 表示放行原版逻辑
+     */
+    public boolean onPickBlockOrEntity() {
+        if (!LongHotbarMod.isActive() || !isInGameContext() || mc.player.isSpectator()) {
+            return false;
+        }
+        if (ClientScreens.hasScreenOrOverlay(mc)) {
+            return false;
+        }
+        // 创造模式按住 Ctrl 拾取方块实体数据时，保留原版逻辑以获取完整 NBT 数据
+        if (mc.player.hasInfiniteMaterials() && mc.hasControlDown()) {
+            return false;
+        }
+
+        ItemStack target = resolvePickTarget();
+        if (target.isEmpty()) {
+            return false;
+        }
+
+        List<HotbarRowType> displayed = displayedRows();
+        if (displayed.isEmpty()) {
+            return false;
+        }
+        Inventory inventory = mc.player.getInventory();
+
+        // 若当前选中格已匹配目标物品，无需任何切换
+        if (displayed.contains(selectedRow)) {
+            ItemStack current = resolveVisualItem(inventory, selectedRow, selectedColumn);
+            if (!current.isEmpty() && ItemStack.isSameItemSameComponents(current, target)) {
+                return true;
+            }
+        }
+
+        // 优先在当前物理热键行 (0..8) 内查找，仅移动列选中框而无需换行
+        for (HotbarRowType row : displayed) {
+            for (int col = 0; col < SLOTS_PER_BAR; col++) {
+                int visualSlot = resolveVisualInventorySlot(row, col);
+                if (visualSlot >= 0 && visualSlot < SLOTS_PER_BAR) {
+                    ItemStack stack = inventory.getItem(visualSlot);
+                    if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, target)) {
+                        selectRowAndColumn(row, col, true);
+                        return true;
+                    }
+                }
+            }
+        }
+
+        // 若在其余已展示的扩展快捷栏行中，直接将选中框移动到该物品所在位置
+        for (HotbarRowType row : displayed) {
+            for (int col = 0; col < SLOTS_PER_BAR; col++) {
+                ItemStack stack = resolveVisualItem(inventory, row, col);
+                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, target)) {
+                    selectRowAndColumn(row, col, true);
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private ItemStack resolvePickTarget() {
+        HitResult hitResult = mc.hitResult;
+        if (hitResult == null || hitResult.getType() == HitResult.Type.MISS) {
+            return ItemStack.EMPTY;
+        }
+        if (hitResult instanceof BlockHitResult blockHit) {
+            BlockPos pos = blockHit.getBlockPos();
+            BlockState state = mc.level.getBlockState(pos);
+            return state.getCloneItemStack(mc.level, pos, false);
+        }
+        if (hitResult instanceof EntityHitResult entityHit) {
+            ItemStack pick = entityHit.getEntity().getPickResult();
+            return pick == null ? ItemStack.EMPTY : pick;
+        }
+        return ItemStack.EMPTY;
+    }
+
     /** 在攻击或使用物品前（Minecraft#handleKeybinds 之前）立即冲刷挂起的交换或预选状态。 */
     public void onPreHandleInput() {
         if (!LongHotbarMod.isActive() || !isInGameContext() || mc.player.isSpectator()) {
@@ -347,7 +434,7 @@ public final class HotbarController {
         }
 
         if (mode == HotbarSwitchMode.ON_USE_CONFIRM) {
-            if (targetRow == HotbarRowType.HOTBAR && visualRowToPhysicalRow[0] == 0) {
+            if (visualRowToPhysicalRow[targetRow.initialPhysicalRow()] == 0) {
                 applyVanillaSelectedSlot(targetCol);
             }
             pendingSwap = false;

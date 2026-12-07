@@ -91,15 +91,16 @@ public final class LongHotbarMod implements ClientModInitializer {
         }
         while (toggleLayoutKey.consumeClick()) {
             if (isActive()) {
-                HotbarLayoutMode next = config.layoutMode == HotbarLayoutMode.VERTICAL
-                        ? HotbarLayoutMode.HORIZONTAL
-                        : HotbarLayoutMode.VERTICAL;
+                HotbarLayoutMode[] modes = HotbarLayoutMode.values();
+                HotbarLayoutMode next = modes[(config.layoutMode.ordinal() + 1) % modes.length];
                 config.layoutMode = next;
                 config.save();
-                mc.player.sendOverlayMessage(Component.translatable(
-                        next == HotbarLayoutMode.VERTICAL
-                                ? "message.long-hotbar.layout.vertical"
-                                : "message.long-hotbar.layout.horizontal"));
+                String msgKey = switch (next) {
+                    case VERTICAL -> "message.long-hotbar.layout.vertical";
+                    case HORIZONTAL -> "message.long-hotbar.layout.horizontal";
+                    case CUSTOM -> "message.long-hotbar.layout.custom";
+                };
+                mc.player.sendOverlayMessage(Component.translatable(msgKey));
             }
         }
         while (resetMappingKey.consumeClick()) {
