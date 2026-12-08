@@ -32,6 +32,7 @@ public final class LongHotbarConfig {
     public HotbarSwitchMode switchMode = HotbarSwitchMode.ROW_SWAP;
     public int debounceMs = 100;
     public boolean numberKeysReturnFirstBar = true;
+    public int boostScrollStep = 3;
     public boolean autoFitWidth = true;
     public double scaling = 1.0D;
     public int offsetX = 0;
@@ -83,6 +84,7 @@ public final class LongHotbarConfig {
             switchMode = HotbarSwitchMode.ROW_SWAP;
         }
         debounceMs = clampInt(debounceMs, 0, 500);
+        boostScrollStep = clampInt(boostScrollStep, 1, 18);
         if (!Double.isFinite(scaling)) {
             scaling = 1.0D;
         } else {

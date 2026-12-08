@@ -28,6 +28,7 @@ public final class LongHotbarMod implements ClientModInitializer {
     private static KeyMapping prevRowKey;
     private static KeyMapping toggleLayoutKey;
     private static KeyMapping resetMappingKey;
+    private static KeyMapping boostScrollKey;
 
     private static LocalPlayer lastPlayer;
     private static ClientLevel lastLevel;
@@ -40,19 +41,19 @@ public final class LongHotbarMod implements ClientModInitializer {
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
 
-        toggleKey = registerUnboundKey("key.long-hotbar.toggle", category);
-        nextRowKey = registerUnboundKey("key.long-hotbar.next_row", category);
-        prevRowKey = registerUnboundKey("key.long-hotbar.prev_row", category);
-        toggleLayoutKey = registerUnboundKey("key.long-hotbar.toggle_layout", category);
-        resetMappingKey = registerUnboundKey("key.long-hotbar.reset_mapping", category);
+        toggleKey = registerKey("key.long-hotbar.toggle", InputConstants.UNKNOWN.getValue(), category);
+        nextRowKey = registerKey("key.long-hotbar.next_row", InputConstants.UNKNOWN.getValue(), category);
+        prevRowKey = registerKey("key.long-hotbar.prev_row", InputConstants.UNKNOWN.getValue(), category);
+        toggleLayoutKey = registerKey("key.long-hotbar.toggle_layout", InputConstants.UNKNOWN.getValue(), category);
+        resetMappingKey = registerKey("key.long-hotbar.reset_mapping", InputConstants.UNKNOWN.getValue(), category);
+        boostScrollKey = registerKey("key.long-hotbar.boost_scroll", InputConstants.KEY_LALT, category);
 
         ClientTickEvents.START_CLIENT_TICK.register(LongHotbarMod::onStartClientTick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> controller.onResetWorldOrPlayer());
     }
 
-    private static KeyMapping registerUnboundKey(String translationKey, KeyMapping.Category category) {
-        return KeyMappingHelper.registerKeyMapping(
-                new KeyMapping(translationKey, InputConstants.UNKNOWN.getValue(), category));
+    private static KeyMapping registerKey(String translationKey, int defaultKey, KeyMapping.Category category) {
+        return KeyMappingHelper.registerKeyMapping(new KeyMapping(translationKey, defaultKey, category));
     }
 
     private static void onStartClientTick(Minecraft mc) {
@@ -126,6 +127,13 @@ public final class LongHotbarMod implements ClientModInitializer {
         while (resetMappingKey.consumeClick()) {
             // 同上
         }
+        while (boostScrollKey.consumeClick()) {
+            // 同上
+        }
+    }
+
+    public static boolean isBoostScrollDown() {
+        return boostScrollKey != null && boostScrollKey.isDown();
     }
 
     public static LongHotbarConfig config() {

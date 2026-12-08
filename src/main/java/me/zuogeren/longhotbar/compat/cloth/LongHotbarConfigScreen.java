@@ -170,6 +170,18 @@ public final class LongHotbarConfigScreen {
                 .setTooltip(Component.translatable("config.long-hotbar.option.number_keys_return_first_bar.tooltip"))
                 .setSaveConsumer(value -> config.numberKeysReturnFirstBar = value)
                 .build());
+
+        category.addEntry(entryBuilder
+                .startIntSlider(
+                        Component.translatable("config.long-hotbar.option.boost_scroll_step"),
+                        config.boostScrollStep,
+                        1,
+                        18)
+                .setDefaultValue(defaults.boostScrollStep)
+                .setTextGetter(value -> Component.translatable("config.long-hotbar.unit.slots", value))
+                .setTooltip(Component.translatable("config.long-hotbar.option.boost_scroll_step.tooltip"))
+                .setSaveConsumer(value -> config.boostScrollStep = value)
+                .build());
     }
 
     private static void buildLayoutCategory(

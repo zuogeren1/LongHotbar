@@ -401,11 +401,16 @@ public final class HotbarController {
     }
 
     private void advanceByWheel(int wheel) {
+        if (wheel == 0) {
+            return;
+        }
         List<HotbarRowType> ordered = scrollOrderedRows();
         int totalSlots = ordered.size() * SLOTS_PER_BAR;
         int currentRowIdx = Math.max(0, ordered.indexOf(selectedRow));
         int flatIndex = currentRowIdx * SLOTS_PER_BAR + selectedColumn;
-        int nextFlatIndex = ScrollWheelHandler.getNextScrollWheelSelection(wheel, flatIndex, totalSlots);
+        int step = LongHotbarMod.isBoostScrollDown() ? Math.max(1, config.boostScrollStep) : 1;
+        int delta = -Integer.signum(wheel) * step;
+        int nextFlatIndex = Math.floorMod(flatIndex + delta, totalSlots);
         int nextRowIdx = nextFlatIndex / SLOTS_PER_BAR;
         int nextCol = nextFlatIndex % SLOTS_PER_BAR;
         selectRowAndColumn(ordered.get(nextRowIdx), nextCol, false);
