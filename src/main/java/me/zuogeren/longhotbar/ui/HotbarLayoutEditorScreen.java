@@ -167,8 +167,15 @@ public final class HotbarLayoutEditorScreen extends Screen {
                         .build());
     }
 
+//#if MC >= 260400
+//$$     @Override
+//$$     public void extractRenderState(GuiGraphicsExtractor graphics) {
+//$$         int mouseX = graphics.mouseX();
+//$$         int mouseY = graphics.mouseY();
+//#else
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+//#endif
         if (this.minecraft != null && this.minecraft.level == null) {
             extractMenuBackground(graphics);
         } else {
@@ -250,7 +257,11 @@ public final class HotbarLayoutEditorScreen extends Screen {
             graphics.text(this.font, label, labelX, labelY, borderColor);
         }
 
+//#if MC >= 260400
+//$$         super.extractRenderState(graphics);
+//#else
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+//#endif
         graphics.centeredText(this.font, this.title, this.width / 2, 6, 0xFFFFFFFF);
         graphics.centeredText(
                 this.font,

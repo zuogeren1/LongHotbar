@@ -23,6 +23,9 @@ import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
+//#if MC >= 260400
+//$$ import net.minecraft.client.gui.narration.NarrationTrigger;
+//#endif
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
@@ -424,8 +427,19 @@ public final class LongHotbarConfigScreen {
             button.active = isEditable();
             button.setX(x + entryWidth - BUTTON_WIDTH);
             button.setY(y);
+//#if MC >= 260400
+//$$             button.extractRenderState(graphics);
+//#else
             button.extractRenderState(graphics, mouseX, mouseY, delta);
+//#endif
         }
+
+//#if MC >= 260400
+//$$         @Override
+//$$         public NarrationPriority narrationPriority(NarrationTrigger trigger) {
+//$$             return button.narrationPriority(trigger);
+//$$         }
+//#endif
 
         @Override
         public List<? extends GuiEventListener> children() {

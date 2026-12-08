@@ -57,6 +57,21 @@ public abstract class HotbarHudMixin {
         }
     }
 
+//#if MC >= 260400
+//$$     @Inject(
+//$$             method =
+//$$                     "extractItemHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//$$             at = @At("HEAD"),
+//$$             cancellable = true,
+//$$             require = 0)
+//$$     private void longHotbar$renderMultiHotbar(GuiGraphicsExtractor graphics, CallbackInfo ci) {
+//$$         if (!LongHotbarMod.isActive()) {
+//$$             return;
+//$$         }
+//$$         ci.cancel();
+//$$         HotbarRenderer.render(graphics, graphics.deltaTracker());
+//$$     }
+//#else
     @Inject(
             method =
                     "extractItemHotbar(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
@@ -71,10 +86,15 @@ public abstract class HotbarHudMixin {
         ci.cancel();
         HotbarRenderer.render(graphics, deltaTracker);
     }
+//#endif
 
     @WrapOperation(
             method =
+//#if MC >= 260400
+//$$                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//#else
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+//#endif
             at =
                     @At(
                             value = "INVOKE",
@@ -100,7 +120,11 @@ public abstract class HotbarHudMixin {
 
     @WrapOperation(
             method =
+//#if MC >= 260400
+//$$                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//#else
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+//#endif
             at =
                     @At(
                             value = "INVOKE",
@@ -124,6 +148,25 @@ public abstract class HotbarHudMixin {
         }
     }
 
+//#if MC >= 260400
+//$$     @WrapOperation(
+//$$             method = "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//$$             at =
+//$$                     @At(
+//$$                             value = "INVOKE",
+//$$                             target =
+//$$                                     "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractBackground(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
+//$$             require = 0)
+//$$     private void longHotbar$shiftContextualBarBackground(
+//$$             ContextualBar instance, GuiGraphicsExtractor graphics, Operation<Void> original) {
+//$$         boolean shifted = longHotbar$beginVerticalShift(graphics);
+//$$         try {
+//$$             original.call(instance, graphics);
+//$$         } finally {
+//$$             longHotbar$endVerticalShift(graphics, shifted);
+//$$         }
+//$$     }
+//#else
     @WrapOperation(
             method =
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
@@ -153,10 +196,15 @@ public abstract class HotbarHudMixin {
             longHotbar$endVerticalShift(graphics, shifted);
         }
     }
+//#endif
 
     @WrapOperation(
             method =
+//#if MC >= 260400
+//$$                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//#else
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+//#endif
             at =
                     @At(
                             value = "INVOKE",
@@ -177,6 +225,25 @@ public abstract class HotbarHudMixin {
         }
     }
 
+//#if MC >= 260400
+//$$     @WrapOperation(
+//$$             method = "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//$$             at =
+//$$                     @At(
+//$$                             value = "INVOKE",
+//$$                             target =
+//$$                                     "Lnet/minecraft/client/gui/contextualbar/ContextualBar;extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
+//$$             require = 0)
+//$$     private void longHotbar$shiftContextualBarRenderState(
+//$$             ContextualBar instance, GuiGraphicsExtractor graphics, Operation<Void> original) {
+//$$         boolean shifted = longHotbar$beginVerticalShift(graphics);
+//$$         try {
+//$$             original.call(instance, graphics);
+//$$         } finally {
+//$$             longHotbar$endVerticalShift(graphics, shifted);
+//$$         }
+//$$     }
+//#else
     @WrapOperation(
             method =
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
@@ -206,10 +273,15 @@ public abstract class HotbarHudMixin {
             longHotbar$endVerticalShift(graphics, shifted);
         }
     }
+//#endif
 
     @WrapOperation(
             method =
+//#if MC >= 260400
+//$$                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//#else
                     "extractHotbarAndDecorations(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
+//#endif
             at =
                     @At(
                             value = "INVOKE",
@@ -233,6 +305,24 @@ public abstract class HotbarHudMixin {
         }
     }
 
+//#if MC >= 260400
+//$$     @WrapOperation(
+//$$             method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V",
+//$$             at =
+//$$                     @At(
+//$$                             value = "INVOKE",
+//$$                             target =
+//$$                                     "Lnet/minecraft/client/gui/Hud;extractOverlayMessage(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"),
+//$$             require = 0)
+//$$     private void longHotbar$shiftOverlayMessage(Hud instance, GuiGraphicsExtractor graphics, Operation<Void> original) {
+//$$         boolean shifted = longHotbar$beginVerticalShift(graphics);
+//$$         try {
+//$$             original.call(instance, graphics);
+//$$         } finally {
+//$$             longHotbar$endVerticalShift(graphics, shifted);
+//$$         }
+//$$     }
+//#else
     @WrapOperation(
             method =
                     "extractRenderState(Lnet/minecraft/client/gui/GuiGraphicsExtractor;Lnet/minecraft/client/DeltaTracker;)V",
@@ -260,4 +350,5 @@ public abstract class HotbarHudMixin {
             longHotbar$endVerticalShift(graphics, shifted);
         }
     }
+//#endif
 }
