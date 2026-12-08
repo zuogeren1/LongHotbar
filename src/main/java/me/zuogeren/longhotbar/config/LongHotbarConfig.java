@@ -47,6 +47,12 @@ public final class LongHotbarConfig {
     public int customTopRowY = -66;
     public int customOffhandX = -109;
     public int customOffhandY = 0;
+    public int customHotbarAngle = 0;
+    public int customBottomRowAngle = 0;
+    public int customMiddleRowAngle = 0;
+    public int customTopRowAngle = 0;
+    public int customOffhandAngle = 0;
+    public boolean customRotateItems = false;
     public boolean editorSnapEnabled = true;
 
     public static LongHotbarConfig load() {
@@ -95,6 +101,11 @@ public final class LongHotbarConfig {
         customTopRowY = clampInt(customTopRowY, -2000, 2000);
         customOffhandX = clampInt(customOffhandX, -2000, 2000);
         customOffhandY = clampInt(customOffhandY, -2000, 2000);
+        customHotbarAngle = normalizeAngle(customHotbarAngle);
+        customBottomRowAngle = normalizeAngle(customBottomRowAngle);
+        customMiddleRowAngle = normalizeAngle(customMiddleRowAngle);
+        customTopRowAngle = normalizeAngle(customTopRowAngle);
+        customOffhandAngle = normalizeAngle(customOffhandAngle);
     }
 
     public int customRowX(HotbarRowType row) {
@@ -149,6 +160,34 @@ public final class LongHotbarConfig {
         customTopRowY = -66;
         customOffhandX = -109;
         customOffhandY = 0;
+        customHotbarAngle = 0;
+        customBottomRowAngle = 0;
+        customMiddleRowAngle = 0;
+        customTopRowAngle = 0;
+        customOffhandAngle = 0;
+    }
+
+    public int customRowAngle(HotbarRowType row) {
+        return switch (row) {
+            case HOTBAR -> customHotbarAngle;
+            case BACKPACK_BOTTOM -> customBottomRowAngle;
+            case BACKPACK_MIDDLE -> customMiddleRowAngle;
+            case BACKPACK_TOP -> customTopRowAngle;
+        };
+    }
+
+    public void setCustomRowAngle(HotbarRowType row, int angle) {
+        int normalized = normalizeAngle(angle);
+        switch (row) {
+            case HOTBAR -> customHotbarAngle = normalized;
+            case BACKPACK_BOTTOM -> customBottomRowAngle = normalized;
+            case BACKPACK_MIDDLE -> customMiddleRowAngle = normalized;
+            case BACKPACK_TOP -> customTopRowAngle = normalized;
+        }
+    }
+
+    public static int normalizeAngle(int angle) {
+        return Math.floorMod(angle, 360);
     }
 
     public void save() {

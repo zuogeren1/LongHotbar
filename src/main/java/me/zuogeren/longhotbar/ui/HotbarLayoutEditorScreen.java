@@ -20,26 +20,35 @@ import net.minecraft.network.chat.Component;
 /** 可视化拖拽编辑器：用于独立摆放自定义排版模式下各快捷栏行与副手栏的位置。 */
 public final class HotbarLayoutEditorScreen extends Screen {
     private static final int TOOLBAR_Y = 28;
+    private static final int SECOND_TOOLBAR_Y = 52;
     private static final int BUTTON_HEIGHT = 20;
     private static final int BUTTON_GAP = 4;
     private static final int SNAP_THRESHOLD = 6;
+    private static final int ANGLE_SNAP_STEP = 45;
+    private static final int ANGLE_SNAP_THRESHOLD = 5;
     private static final int VANILLA_OFFHAND_GAP = 7;
+    private static final int ROTATION_STEM_LEN = 14;
 
     private final Screen parent;
     private final Supplier<Screen> savedReturnFactory;
     private final int[] draftX = new int[EditTarget.values().length];
     private final int[] draftY = new int[EditTarget.values().length];
+    private final int[] draftAngle = new int[EditTarget.values().length];
 
     private boolean customModeEnabled;
     private boolean snapEnabled;
+    private boolean rotateItems;
     private Button modeButton;
     private Button snapButton;
+    private Button rotateItemsButton;
     private EditTarget selectedTarget = EditTarget.HOTBAR;
     private EditTarget draggingTarget;
+    private EditTarget rotatingTarget;
     private double dragStartMouseX;
     private double dragStartMouseY;
     private int dragStartX;
     private int dragStartY;
+    private int dragStartAngle;
     private Integer activeGuideScreenX;
     private Integer activeGuideScreenY;
 
@@ -51,6 +60,7 @@ public final class HotbarLayoutEditorScreen extends Screen {
         loadDraftsFromConfig(config);
         this.customModeEnabled = config.layoutMode == HotbarLayoutMode.CUSTOM;
         this.snapEnabled = config.editorSnapEnabled;
+        this.rotateItems = config.customRotateItems;
     }
 
     private void loadDraftsFromConfig(LongHotbarConfig config) {
@@ -58,9 +68,11 @@ public final class HotbarLayoutEditorScreen extends Screen {
             if (target.row != null) {
                 draftX[target.ordinal()] = config.customRowX(target.row);
                 draftY[target.ordinal()] = config.customRowY(target.row);
+                draftAngle[target.ordinal()] = config.customRowAngle(target.row);
             } else {
                 draftX[target.ordinal()] = config.customOffhandX;
                 draftY[target.ordinal()] = config.customOffhandY;
+                draftAngle[target.ordinal()] = config.customOffhandAngle;
             }
         }
     }
@@ -109,6 +121,50 @@ public final class HotbarLayoutEditorScreen extends Screen {
                 Button.builder(Component.translatable("screen.long-hotbar.layout_editor.cancel"), btn -> onClose())
                         .bounds(x, TOOLBAR_Y, cancelWidth, BUTTON_HEIGHT)
                         .build());
+
+        int itemsWidth = 108;
+        int stepBtnWidth = 36;
+        int resetAngleWidth = 44;
+        int row2Total = itemsWidth + stepBtnWidth * 4 + resetAngleWidth + BUTTON_GAP * 5;
+        int x2 = Math.max(4, (this.width - row2Total) / 2);
+
+        rotateItemsButton = addRenderableWidget(
+                Button.builder(rotateItemsButtonText(), btn -> {
+                            rotateItems = !rotateItems;
+                            btn.setMessage(rotateItemsButtonText());
+                        })
+                        .bounds(x2, SECOND_TOOLBAR_Y, itemsWidth, BUTTON_HEIGHT)
+                        .build());
+        x2 += itemsWidth + BUTTON_GAP;
+
+        addRenderableWidget(
+                Button.builder(Component.literal("-90°"), btn -> rotateSelectedBy(-90))
+                        .bounds(x2, SECOND_TOOLBAR_Y, stepBtnWidth, BUTTON_HEIGHT)
+                        .build());
+        x2 += stepBtnWidth + BUTTON_GAP;
+
+        addRenderableWidget(
+                Button.builder(Component.literal("-15°"), btn -> rotateSelectedBy(-15))
+                        .bounds(x2, SECOND_TOOLBAR_Y, stepBtnWidth, BUTTON_HEIGHT)
+                        .build());
+        x2 += stepBtnWidth + BUTTON_GAP;
+
+        addRenderableWidget(
+                Button.builder(Component.literal("+15°"), btn -> rotateSelectedBy(15))
+                        .bounds(x2, SECOND_TOOLBAR_Y, stepBtnWidth, BUTTON_HEIGHT)
+                        .build());
+        x2 += stepBtnWidth + BUTTON_GAP;
+
+        addRenderableWidget(
+                Button.builder(Component.literal("+90°"), btn -> rotateSelectedBy(90))
+                        .bounds(x2, SECOND_TOOLBAR_Y, stepBtnWidth, BUTTON_HEIGHT)
+                        .build());
+        x2 += stepBtnWidth + BUTTON_GAP;
+
+        addRenderableWidget(
+                Button.builder(Component.translatable("screen.long-hotbar.layout_editor.reset_angle"), btn -> resetSelectedAngle())
+                        .bounds(x2, SECOND_TOOLBAR_Y, resetAngleWidth, BUTTON_HEIGHT)
+                        .build());
     }
 
     @Override
@@ -150,28 +206,46 @@ public final class HotbarLayoutEditorScreen extends Screen {
         for (EditTarget target : targets) {
             int tx = draftX[target.ordinal()];
             int ty = draftY[target.ordinal()];
+            int angleDeg = draftAngle[target.ordinal()];
             if (target.row != null) {
-                HotbarRenderer.renderEditorBar(graphics, this.minecraft, target.row, tx, ty, config);
+                HotbarRenderer.renderEditorBar(graphics, this.minecraft, target.row, tx, ty, angleDeg, rotateItems, config);
             } else {
-                HotbarRenderer.renderEditorOffhand(graphics, this.minecraft, tx, ty, config);
+                HotbarRenderer.renderEditorOffhand(graphics, this.minecraft, tx, ty, angleDeg, rotateItems, config);
             }
 
-            BarRect rect = targetRect(target, config, scale, tx, ty);
+            BarRect rect = targetRect(target, config, scale, tx, ty, angleDeg);
             int borderColor;
-            if (target == draggingTarget || target == selectedTarget) {
+            if (target == draggingTarget || target == rotatingTarget || target == selectedTarget) {
                 borderColor = 0xFFFFD147;
             } else if (target == hoveredTarget) {
                 borderColor = 0xCC7AD7FF;
             } else {
                 borderColor = 0x88CCCCCC;
             }
-            graphics.outline(rect.x0 - 1, rect.y0 - 1, rect.width + 2, rect.height + 2, borderColor);
+
+            float anchorX = this.width / 2.0F + config.offsetX + tx;
+            float anchorY = (float) this.height + config.offsetY + ty;
+            HotbarRenderer.pushRotatedPose(graphics, anchorX, anchorY, scale, (float) Math.toRadians(angleDeg));
+            try {
+                graphics.outline(
+                        -target.baseWidth() / 2 - 1,
+                        -target.topExtent() - 1,
+                        target.baseWidth() + 2,
+                        target.topExtent() + target.bottomExtent() + 2,
+                        borderColor);
+            } finally {
+                graphics.pose().popMatrix();
+            }
+
+            if (target == selectedTarget) {
+                drawRotationKnob(graphics, target, config, scale, tx, ty, angleDeg, mouseX, mouseY);
+            }
 
             Component label = Component.translatable(
-                    "screen.long-hotbar.layout_editor.row_tag", target.label(), tx, ty);
+                    "screen.long-hotbar.layout_editor.row_tag", target.label(), tx, ty, angleDeg);
             int labelWidth = this.font.width(label);
             int labelX = Math.max(2, Math.min(this.width - labelWidth - 6, rect.x0));
-            int labelY = rect.y0 >= 62 ? rect.y0 - 12 : rect.y1 + 3;
+            int labelY = rect.y0 >= 86 ? rect.y0 - 12 : rect.y1 + 3;
             graphics.fill(labelX - 2, labelY - 1, labelX + labelWidth + 2, labelY + 9, 0xAA000000);
             graphics.text(this.font, label, labelX, labelY, borderColor);
         }
@@ -197,6 +271,15 @@ public final class HotbarLayoutEditorScreen extends Screen {
         LongHotbarConfig config = LongHotbarMod.config();
         List<EditTarget> targets = visibleTargets(config);
         float scale = HotbarRenderer.customScale(config);
+        if (selectedTarget != null
+                && targets.contains(selectedTarget)
+                && isMouseOverRotationKnob(selectedTarget, config, scale, event.x(), event.y())) {
+            rotatingTarget = selectedTarget;
+            dragStartAngle = draftAngle[selectedTarget.ordinal()];
+            activeGuideScreenX = null;
+            activeGuideScreenY = null;
+            return true;
+        }
         EditTarget hit = findTargetAt(targets, config, scale, event.x(), event.y());
         if (hit != null) {
             selectedTarget = hit;
@@ -214,35 +297,60 @@ public final class HotbarLayoutEditorScreen extends Screen {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (draggingTarget != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if (event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             LongHotbarConfig config = LongHotbarMod.config();
-            int nextX = Math.round(dragStartX + (float) (event.x() - dragStartMouseX));
-            int nextY = Math.round(dragStartY + (float) (event.y() - dragStartMouseY));
-            activeGuideScreenX = null;
-            activeGuideScreenY = null;
+            if (rotatingTarget != null) {
+                float scale = HotbarRenderer.customScale(config);
+                int idx = rotatingTarget.ordinal();
+                float cx = this.width / 2.0F + config.offsetX + draftX[idx];
+                float cy = (float) this.height + config.offsetY + draftY[idx] + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+                double rawDeg = Math.toDegrees(Math.atan2(event.x() - cx, -(event.y() - cy)));
+                int nextAngle = LongHotbarConfig.normalizeAngle((int) Math.round(rawDeg));
 
-            boolean shouldSnap = snapEnabled ^ event.hasShiftDown();
-            if (shouldSnap) {
-                SnapResult snapped = applySnap(draggingTarget, nextX, nextY, config);
-                nextX = snapped.x;
-                nextY = snapped.y;
-                activeGuideScreenX = snapped.guideScreenX;
-                activeGuideScreenY = snapped.guideScreenY;
+                boolean shouldSnap = snapEnabled ^ event.hasShiftDown();
+                if (shouldSnap) {
+                    int nearest45 = Math.round(nextAngle / (float) ANGLE_SNAP_STEP) * ANGLE_SNAP_STEP;
+                    if (Math.abs(nextAngle - nearest45) <= ANGLE_SNAP_THRESHOLD) {
+                        nextAngle = LongHotbarConfig.normalizeAngle(nearest45);
+                    }
+                }
+                draftAngle[idx] = nextAngle;
+                setDraftClamped(rotatingTarget, draftX[idx], draftY[idx], config);
+                if (nextAngle != dragStartAngle) {
+                    enableCustomMode();
+                }
+                return true;
             }
+            if (draggingTarget != null) {
+                int nextX = Math.round(dragStartX + (float) (event.x() - dragStartMouseX));
+                int nextY = Math.round(dragStartY + (float) (event.y() - dragStartMouseY));
+                activeGuideScreenX = null;
+                activeGuideScreenY = null;
 
-            setDraftClamped(draggingTarget, nextX, nextY, config);
-            if (nextX != dragStartX || nextY != dragStartY) {
-                enableCustomMode();
+                boolean shouldSnap = snapEnabled ^ event.hasShiftDown();
+                if (shouldSnap) {
+                    SnapResult snapped = applySnap(draggingTarget, nextX, nextY, config);
+                    nextX = snapped.x;
+                    nextY = snapped.y;
+                    activeGuideScreenX = snapped.guideScreenX;
+                    activeGuideScreenY = snapped.guideScreenY;
+                }
+
+                setDraftClamped(draggingTarget, nextX, nextY, config);
+                if (nextX != dragStartX || nextY != dragStartY) {
+                    enableCustomMode();
+                }
+                return true;
             }
-            return true;
         }
         return super.mouseDragged(event, dx, dy);
     }
 
     @Override
     public boolean mouseReleased(MouseButtonEvent event) {
-        if (draggingTarget != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+        if ((draggingTarget != null || rotatingTarget != null) && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
             draggingTarget = null;
+            rotatingTarget = null;
             activeGuideScreenX = null;
             activeGuideScreenY = null;
             return true;
@@ -257,6 +365,18 @@ public final class HotbarLayoutEditorScreen extends Screen {
             return true;
         }
         if (selectedTarget != null) {
+            if (event.key() == InputConstants.KEY_R) {
+                rotateSelectedBy(event.hasShiftDown() ? -90 : 90);
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_Q || event.key() == InputConstants.KEY_LBRACKET) {
+                rotateSelectedBy(event.hasShiftDown() ? -1 : -5);
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_E || event.key() == InputConstants.KEY_RBRACKET) {
+                rotateSelectedBy(event.hasShiftDown() ? 1 : 5);
+                return true;
+            }
             int step = event.hasShiftDown() ? 5 : 1;
             int dx = 0;
             int dy = 0;
@@ -297,6 +417,9 @@ public final class HotbarLayoutEditorScreen extends Screen {
         float scale = HotbarRenderer.customScale(config);
         int centerX = Math.round(this.width / 2.0F + config.offsetX);
         int centerY = Math.round(this.height / 2.0F + config.offsetY);
+        int targetAngle = draftAngle[target.ordinal()];
+        float targetHalfW = rotatedHalfWidth(target, scale, targetAngle);
+        float targetHalfH = rotatedHalfHeight(target, scale, targetAngle);
 
         int bestX = rawX;
         int bestDistX = SNAP_THRESHOLD + 1;
@@ -314,7 +437,7 @@ public final class HotbarLayoutEditorScreen extends Screen {
         Integer guideY = null;
 
         // 2. 垂直方向吸附：屏幕水平中心线
-        int centeredY = Math.round(-this.height / 2.0F + ((target.topExtent() - target.bottomExtent()) * scale) / 2.0F);
+        int centeredY = Math.round(-this.height / 2.0F - HotbarRenderer.CUSTOM_PIVOT_Y * scale);
         int distCenterY = Math.abs(rawY - centeredY);
         if (distCenterY < bestDistY) {
             bestDistY = distCenterY;
@@ -329,6 +452,9 @@ public final class HotbarLayoutEditorScreen extends Screen {
             }
             int ox = draftX[other.ordinal()];
             int oy = draftY[other.ordinal()];
+            int otherAngle = draftAngle[other.ordinal()];
+            float otherHalfW = rotatedHalfWidth(other, scale, otherAngle);
+            float otherHalfH = rotatedHalfHeight(other, scale, otherAngle);
 
             int dSameX = Math.abs(rawX - ox);
             if (dSameX < bestDistX) {
@@ -337,7 +463,7 @@ public final class HotbarLayoutEditorScreen extends Screen {
                 guideX = Math.round(centerX + ox);
             }
 
-            int flushSide = Math.round(((target.baseWidth() + other.baseWidth()) / 2.0F) * scale);
+            int flushSide = Math.round(targetHalfW + otherHalfW);
             int[] sideCandidatesX = (target == EditTarget.OFFHAND || other == EditTarget.OFFHAND)
                     ? new int[] {
                         ox - flushSide,
@@ -351,9 +477,7 @@ public final class HotbarLayoutEditorScreen extends Screen {
                 if (dist < bestDistX) {
                     bestDistX = dist;
                     bestX = candX;
-                    float edgeX = candX < ox
-                            ? ox - (other.baseWidth() * scale) / 2.0F
-                            : ox + (other.baseWidth() * scale) / 2.0F;
+                    float edgeX = candX < ox ? ox - otherHalfW : ox + otherHalfW;
                     guideX = Math.round(centerX + edgeX);
                 }
             }
@@ -362,19 +486,19 @@ public final class HotbarLayoutEditorScreen extends Screen {
             if (dSameY < bestDistY) {
                 bestDistY = dSameY;
                 bestY = oy;
-                guideY = Math.round(this.height + config.offsetY + oy - (other.topExtent() - other.bottomExtent()) * scale / 2.0F);
+                guideY = Math.round(this.height + config.offsetY + oy + HotbarRenderer.CUSTOM_PIVOT_Y * scale);
             }
 
-            int stackAboveY = oy - Math.round((other.topExtent() + target.bottomExtent()) * scale);
-            int stackBelowY = oy + Math.round((target.topExtent() + other.bottomExtent()) * scale);
+            int stackStepY = Math.round(otherHalfH + targetHalfH);
+            int stackAboveY = oy - stackStepY;
+            int stackBelowY = oy + stackStepY;
             for (int candY : new int[] {stackAboveY, stackBelowY}) {
                 int dist = Math.abs(rawY - candY);
                 if (dist < bestDistY) {
                     bestDistY = dist;
                     bestY = candY;
-                    guideY = Math.round(this.height + config.offsetY + (candY == stackAboveY
-                            ? oy - other.topExtent() * scale
-                            : oy + other.bottomExtent() * scale));
+                    float otherCenterY = this.height + config.offsetY + oy + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+                    guideY = Math.round(candY == stackAboveY ? otherCenterY - otherHalfH : otherCenterY + otherHalfH);
                 }
             }
         }
@@ -385,15 +509,20 @@ public final class HotbarLayoutEditorScreen extends Screen {
     private void saveAndClose() {
         LongHotbarConfig config = LongHotbarMod.config();
         for (EditTarget target : EditTarget.values()) {
-            int x = draftX[target.ordinal()];
-            int y = draftY[target.ordinal()];
+            int idx = target.ordinal();
+            int x = draftX[idx];
+            int y = draftY[idx];
+            int angle = draftAngle[idx];
             if (target.row != null) {
                 config.setCustomRowPosition(target.row, x, y);
+                config.setCustomRowAngle(target.row, angle);
             } else {
                 config.customOffhandX = Math.max(-2000, Math.min(2000, x));
                 config.customOffhandY = Math.max(-2000, Math.min(2000, y));
+                config.customOffhandAngle = LongHotbarConfig.normalizeAngle(angle);
             }
         }
+        config.customRotateItems = rotateItems;
         config.editorSnapEnabled = snapEnabled;
         if (customModeEnabled) {
             config.layoutMode = HotbarLayoutMode.CUSTOM;
@@ -408,6 +537,28 @@ public final class HotbarLayoutEditorScreen extends Screen {
         LongHotbarConfig defaults = new LongHotbarConfig();
         defaults.resetCustomRowPositions();
         loadDraftsFromConfig(defaults);
+    }
+
+    private void rotateSelectedBy(int deltaDeg) {
+        if (selectedTarget == null) {
+            return;
+        }
+        int idx = selectedTarget.ordinal();
+        draftAngle[idx] = LongHotbarConfig.normalizeAngle(draftAngle[idx] + deltaDeg);
+        setDraftClamped(selectedTarget, draftX[idx], draftY[idx], LongHotbarMod.config());
+        enableCustomMode();
+    }
+
+    private void resetSelectedAngle() {
+        if (selectedTarget == null) {
+            return;
+        }
+        int idx = selectedTarget.ordinal();
+        if (draftAngle[idx] != 0) {
+            draftAngle[idx] = 0;
+            setDraftClamped(selectedTarget, draftX[idx], draftY[idx], LongHotbarMod.config());
+            enableCustomMode();
+        }
     }
 
     private void enableCustomMode() {
@@ -433,14 +584,27 @@ public final class HotbarLayoutEditorScreen extends Screen {
                         : "screen.long-hotbar.layout_editor.snap_off");
     }
 
+    private Component rotateItemsButtonText() {
+        return Component.translatable(
+                rotateItems
+                        ? "screen.long-hotbar.layout_editor.items_rotate"
+                        : "screen.long-hotbar.layout_editor.items_upright");
+    }
+
     private void setDraftClamped(EditTarget target, int x, int y, LongHotbarConfig config) {
         float scale = HotbarRenderer.customScale(config);
-        float halfW = (target.baseWidth() * scale) / 2.0F;
-        float topH = target.topExtent() * scale;
+        int angle = draftAngle[target.ordinal()];
+        float halfW = rotatedHalfWidth(target, scale, angle);
+        float halfH = rotatedHalfHeight(target, scale, angle);
+        float pivotOffset = HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+
         int minX = Math.max(-2000, Math.round(-this.width / 2.0F - config.offsetX + halfW - 10));
         int maxX = Math.min(2000, Math.round(this.width / 2.0F - config.offsetX - halfW + 10));
-        int minY = Math.max(-2000, Math.round(-this.height - config.offsetY + topH));
-        int maxY = Math.min(2000, Math.round(-config.offsetY));
+        int minY = Math.max(-2000, Math.round(-this.height - config.offsetY - pivotOffset + halfH));
+        int maxY = Math.min(2000, Math.round(-config.offsetY - pivotOffset - halfH));
+        if (minY > maxY) {
+            minY = maxY;
+        }
 
         draftX[target.ordinal()] = Math.max(minX, Math.min(maxX, x));
         draftY[target.ordinal()] = Math.max(minY, Math.min(maxY, y));
@@ -450,22 +614,105 @@ public final class HotbarLayoutEditorScreen extends Screen {
             List<EditTarget> targets, LongHotbarConfig config, float scale, double mouseX, double mouseY) {
         for (int i = targets.size() - 1; i >= 0; i--) {
             EditTarget target = targets.get(i);
-            BarRect rect = targetRect(target, config, scale, draftX[target.ordinal()], draftY[target.ordinal()]);
-            if (mouseX >= rect.x0 - 2 && mouseX <= rect.x1 + 2 && mouseY >= rect.y0 - 2 && mouseY <= rect.y1 + 2) {
+            if (hitsTarget(target, config, scale, mouseX, mouseY)) {
                 return target;
             }
         }
         return null;
     }
 
-    private BarRect targetRect(EditTarget target, LongHotbarConfig config, float scale, int customX, int customY) {
-        float anchorX = this.width / 2.0F + config.offsetX + customX;
-        float anchorY = (float) this.height + config.offsetY + customY;
-        int x0 = Math.round(anchorX - (target.baseWidth() / 2.0F) * scale);
-        int x1 = Math.round(anchorX + (target.baseWidth() / 2.0F) * scale);
-        int y0 = Math.round(anchorY - target.topExtent() * scale);
-        int y1 = Math.round(anchorY + target.bottomExtent() * scale);
+    private boolean hitsTarget(
+            EditTarget target, LongHotbarConfig config, float scale, double mouseX, double mouseY) {
+        int idx = target.ordinal();
+        float cx = this.width / 2.0F + config.offsetX + draftX[idx];
+        float cy = (float) this.height + config.offsetY + draftY[idx] + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+        double dx = mouseX - cx;
+        double dy = mouseY - cy;
+        double rad = Math.toRadians(draftAngle[idx]);
+        double cos = Math.cos(rad);
+        double sin = Math.sin(rad);
+        double localX = dx * cos + dy * sin;
+        double localY = -dx * sin + dy * cos;
+        double halfW = (target.baseWidth() / 2.0D) * scale + 2.0D;
+        double halfH = ((target.topExtent() + target.bottomExtent()) / 2.0D) * scale + 2.0D;
+        return Math.abs(localX) <= halfW && Math.abs(localY) <= halfH;
+    }
+
+    private void drawRotationKnob(
+            GuiGraphicsExtractor graphics,
+            EditTarget target,
+            LongHotbarConfig config,
+            float scale,
+            int tx,
+            int ty,
+            int angleDeg,
+            int mouseX,
+            int mouseY) {
+        float cx = this.width / 2.0F + config.offsetX + tx;
+        float cy = (float) this.height + config.offsetY + ty + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+        int halfH = Math.round(((target.topExtent() + target.bottomExtent()) / 2.0F) * scale);
+        int stemTop = -halfH - ROTATION_STEM_LEN;
+        int knobY = stemTop - 2;
+        boolean highlighted =
+                rotatingTarget == target || isMouseOverRotationKnob(target, config, scale, mouseX, mouseY);
+
+        graphics.pose().pushMatrix();
+        graphics.pose().translate(cx, cy);
+        if (angleDeg != 0) {
+            graphics.pose().rotate((float) Math.toRadians(angleDeg));
+        }
+        try {
+            graphics.fill(-1, stemTop, 1, -halfH, 0xFFFFD147);
+            graphics.fill(-4, knobY - 4, 4, knobY + 4, highlighted ? 0xFFFFFFFF : 0xFFFFD147);
+            graphics.outline(-4, knobY - 4, 8, 8, 0xFF1A1A1A);
+        } finally {
+            graphics.pose().popMatrix();
+        }
+    }
+
+    private boolean isMouseOverRotationKnob(
+            EditTarget target, LongHotbarConfig config, float scale, double mouseX, double mouseY) {
+        int idx = target.ordinal();
+        float cx = this.width / 2.0F + config.offsetX + draftX[idx];
+        float cy = (float) this.height + config.offsetY + draftY[idx] + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+        float knobDist = Math.round(((target.topExtent() + target.bottomExtent()) / 2.0F) * scale) + ROTATION_STEM_LEN + 2.0F;
+        double rad = Math.toRadians(draftAngle[idx]);
+        double kx = cx + Math.sin(rad) * knobDist;
+        double ky = cy - Math.cos(rad) * knobDist;
+        return Math.hypot(mouseX - kx, mouseY - ky) <= 7.0D;
+    }
+
+    private BarRect targetRect(
+            EditTarget target, LongHotbarConfig config, float scale, int customX, int customY, int angleDeg) {
+        float cx = this.width / 2.0F + config.offsetX + customX;
+        float cy = (float) this.height + config.offsetY + customY + HotbarRenderer.CUSTOM_PIVOT_Y * scale;
+        float halfW = rotatedHalfWidth(target, scale, angleDeg);
+        float halfH = rotatedHalfHeight(target, scale, angleDeg);
+        int x0 = Math.round(cx - halfW);
+        int x1 = Math.round(cx + halfW);
+        int y0 = Math.round(cy - halfH);
+        int y1 = Math.round(cy + halfH);
         return new BarRect(x0, y0, x1, y1, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    }
+
+    private static float rotatedHalfWidth(EditTarget target, float scale, int angleDeg) {
+        float hw = target.baseWidth() / 2.0F;
+        float hh = (target.topExtent() + target.bottomExtent()) / 2.0F;
+        if (LongHotbarConfig.normalizeAngle(angleDeg) == 0) {
+            return hw * scale;
+        }
+        double rad = Math.toRadians(angleDeg);
+        return (float) ((hw * Math.abs(Math.cos(rad)) + hh * Math.abs(Math.sin(rad))) * scale);
+    }
+
+    private static float rotatedHalfHeight(EditTarget target, float scale, int angleDeg) {
+        float hw = target.baseWidth() / 2.0F;
+        float hh = (target.topExtent() + target.bottomExtent()) / 2.0F;
+        if (LongHotbarConfig.normalizeAngle(angleDeg) == 0) {
+            return hh * scale;
+        }
+        double rad = Math.toRadians(angleDeg);
+        return (float) ((hw * Math.abs(Math.sin(rad)) + hh * Math.abs(Math.cos(rad))) * scale);
     }
 
     private static List<EditTarget> visibleTargets(LongHotbarConfig config) {

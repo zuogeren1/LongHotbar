@@ -242,6 +242,15 @@ public final class LongHotbarConfigScreen {
                 .setExpanded(config.layoutMode == HotbarLayoutMode.CUSTOM)
                 .setTooltip(Component.translatable("config.long-hotbar.subcategory.custom_positions.tooltip"));
 
+        customSub.add(entryBuilder
+                .startBooleanToggle(
+                        Component.translatable("config.long-hotbar.option.custom_rotate_items"),
+                        config.customRotateItems)
+                .setDefaultValue(defaults.customRotateItems)
+                .setTooltip(Component.translatable("config.long-hotbar.option.custom_rotate_items.tooltip"))
+                .setSaveConsumer(value -> config.customRotateItems = value)
+                .build());
+
         addCustomRowFields(entryBuilder, customSub, config, defaults, HotbarRowType.HOTBAR, "hotbar");
         addCustomRowFields(entryBuilder, customSub, config, defaults, HotbarRowType.BACKPACK_BOTTOM, "bottom");
         addCustomRowFields(entryBuilder, customSub, config, defaults, HotbarRowType.BACKPACK_MIDDLE, "middle");
@@ -260,6 +269,13 @@ public final class LongHotbarConfigScreen {
                 config.customOffhandY,
                 defaults.customOffhandY,
                 val -> config.customOffhandY = val);
+        addCustomAngleField(
+                entryBuilder,
+                customSub,
+                "config.long-hotbar.option.custom_offhand_angle",
+                config.customOffhandAngle,
+                defaults.customOffhandAngle,
+                val -> config.customOffhandAngle = LongHotbarConfig.normalizeAngle(val));
         category.addEntry(customSub.build());
     }
 
@@ -284,6 +300,13 @@ public final class LongHotbarConfigScreen {
                 config.customRowY(row),
                 defaults.customRowY(row),
                 val -> config.setCustomRowPosition(row, config.customRowX(row), val));
+        addCustomAngleField(
+                entryBuilder,
+                sub,
+                "config.long-hotbar.option.custom_" + key + "_angle",
+                config.customRowAngle(row),
+                defaults.customRowAngle(row),
+                val -> config.setCustomRowAngle(row, val));
     }
 
     private static void addCustomCoordField(
@@ -298,6 +321,22 @@ public final class LongHotbarConfigScreen {
                 .setDefaultValue(defaultValue)
                 .setMin(-2000)
                 .setMax(2000)
+                .setSaveConsumer(saver::accept)
+                .build());
+    }
+
+    private static void addCustomAngleField(
+            ConfigEntryBuilder entryBuilder,
+            SubCategoryBuilder sub,
+            String translationKey,
+            int currentValue,
+            int defaultValue,
+            IntConsumer saver) {
+        sub.add(entryBuilder
+                .startIntField(Component.translatable(translationKey), currentValue)
+                .setDefaultValue(defaultValue)
+                .setMin(-360)
+                .setMax(360)
                 .setSaveConsumer(saver::accept)
                 .build());
     }
