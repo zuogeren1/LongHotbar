@@ -5,16 +5,22 @@ import me.zuogeren.longhotbar.config.LongHotbarConfig;
 import me.zuogeren.longhotbar.hotbar.HotbarController;
 import me.zuogeren.longhotbar.hotbar.HotbarLayoutMode;
 import me.zuogeren.longhotbar.util.ClientScreens;
+import me.zuogeren.longhotbar.util.GuiCompat;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+//#if MC >= 260000
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+//#else
+//$$ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+//#endif
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
+//#if MC >= 12109
 import net.minecraft.resources.Identifier;
+//#endif
 
 /** LongHotbar 独立客户端 Mod 入口：负责配置加载、按键注册与客户端生命周期钩子。 */
 public final class LongHotbarMod implements ClientModInitializer {
@@ -38,8 +44,12 @@ public final class LongHotbarMod implements ClientModInitializer {
         config = LongHotbarConfig.load();
         controller = new HotbarController(config);
 
+//#if MC >= 12109
         KeyMapping.Category category =
                 KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "main"));
+//#else
+//$$         String category = "key.category.long-hotbar.main";
+//#endif
 
         toggleKey = registerKey("key.long-hotbar.toggle", InputConstants.UNKNOWN.getValue(), category);
         nextRowKey = registerKey("key.long-hotbar.next_row", InputConstants.UNKNOWN.getValue(), category);
@@ -52,8 +62,16 @@ public final class LongHotbarMod implements ClientModInitializer {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> controller.onResetWorldOrPlayer());
     }
 
+//#if MC >= 12109
     private static KeyMapping registerKey(String translationKey, int defaultKey, KeyMapping.Category category) {
+//#else
+//$$     private static KeyMapping registerKey(String translationKey, int defaultKey, String category) {
+//#endif
+//#if MC >= 260000
         return KeyMappingHelper.registerKeyMapping(new KeyMapping(translationKey, defaultKey, category));
+//#else
+//$$         return KeyBindingHelper.registerKeyBinding(new KeyMapping(translationKey, defaultKey, category));
+//#endif
     }
 
     private static void onStartClientTick(Minecraft mc) {
@@ -77,8 +95,10 @@ public final class LongHotbarMod implements ClientModInitializer {
         }
         while (toggleKey.consumeClick()) {
             setEnabled(!config.enabled);
-            mc.player.sendOverlayMessage(Component.translatable(
-                    config.enabled ? "message.long-hotbar.enabled" : "message.long-hotbar.disabled"));
+            GuiCompat.sendOverlay(
+                    mc.player,
+                    GuiCompat.translatable(
+                            config.enabled ? "message.long-hotbar.enabled" : "message.long-hotbar.disabled"));
         }
         while (nextRowKey.consumeClick()) {
             if (isActive()) {
@@ -101,12 +121,12 @@ public final class LongHotbarMod implements ClientModInitializer {
                     case HORIZONTAL -> "message.long-hotbar.layout.horizontal";
                     case CUSTOM -> "message.long-hotbar.layout.custom";
                 };
-                mc.player.sendOverlayMessage(Component.translatable(msgKey));
+                GuiCompat.sendOverlay(mc.player, GuiCompat.translatable(msgKey));
             }
         }
         while (resetMappingKey.consumeClick()) {
             if (isActive() && controller.resetVisualMappingToPhysical()) {
-                mc.player.sendOverlayMessage(Component.translatable("message.long-hotbar.reset_mapping"));
+                GuiCompat.sendOverlay(mc.player, GuiCompat.translatable("message.long-hotbar.reset_mapping"));
             }
         }
     }

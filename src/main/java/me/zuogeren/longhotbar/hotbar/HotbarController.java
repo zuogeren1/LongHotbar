@@ -8,19 +8,21 @@ import me.zuogeren.longhotbar.LongHotbarMod;
 import me.zuogeren.longhotbar.config.LongHotbarConfig;
 import me.zuogeren.longhotbar.mixin.MultiPlayerGameModeAccessor;
 import me.zuogeren.longhotbar.util.ClientScreens;
+import me.zuogeren.longhotbar.util.GuiCompat;
 import net.minecraft.client.Minecraft;
+//#if MC >= 12102
 import net.minecraft.client.ScrollWheelHandler;
+import org.joml.Vector2i;
+//#endif
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
-import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
-import org.joml.Vector2i;
 
 /**
  * 扩展快捷栏的状态机与换手控制器。
@@ -38,7 +40,9 @@ public final class HotbarController {
 
     private final LongHotbarConfig config;
     private final Minecraft mc = Minecraft.getInstance();
+//#if MC >= 12102
     private final ScrollWheelHandler scrollWheelHandler = new ScrollWheelHandler();
+//#endif
 
     /** 下标为 {@link HotbarRowType#initialPhysicalRow()}，值为该行当前实际所在的物理行号 (0..3)。 */
     private final int[] visualRowToPhysicalRow = new int[] {0, 1, 2, 3};
@@ -129,7 +133,7 @@ public final class HotbarController {
         if (player == null) {
             return;
         }
-        int vanillaSelected = clampSlot(player.getInventory().getSelectedSlot());
+        int vanillaSelected = clampSlot(GuiCompat.selectedSlot(player.getInventory()));
         if (!cursorInitialized) {
             cursorInitialized = true;
             selectedRow = HotbarRowType.HOTBAR;
@@ -156,7 +160,7 @@ public final class HotbarController {
         resetStateOnly();
         if (mc.player != null) {
             selectedRow = HotbarRowType.HOTBAR;
-            selectedColumn = clampSlot(mc.player.getInventory().getSelectedSlot());
+            selectedColumn = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
             cursorInitialized = true;
         }
     }
@@ -171,7 +175,7 @@ public final class HotbarController {
         pendingSwap = false;
         resetStateOnly();
         if (mc.player != null) {
-            selectedColumn = clampSlot(mc.player.getInventory().getSelectedSlot());
+            selectedColumn = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
             cursorInitialized = true;
         }
     }
@@ -186,11 +190,12 @@ public final class HotbarController {
         borrowedHotbarSlot = -1;
         borrowedBackpackInitialSlot = -1;
         selectedRow = HotbarRowType.HOTBAR;
-        selectedColumn = clampSlot(mc.player.getInventory().getSelectedSlot());
+        selectedColumn = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
         cursorInitialized = true;
         return true;
     }
 
+//#if MC >= 12102
     public void onMouseScroll(double xOffset, double yOffset) {
         if (!LongHotbarMod.isActive() || !isInGameContext()) {
             return;
@@ -210,6 +215,21 @@ public final class HotbarController {
         int wheel = wheelXY.y == 0 ? -wheelXY.x : wheelXY.y;
         advanceByWheel(wheel);
     }
+//#else
+//$$     public boolean onLegacyMouseWheel(double direction) {
+//$$         if (!LongHotbarMod.isActive() || !isInGameContext()) {
+//$$             return false;
+//$$         }
+//$$         if (ClientScreens.hasScreenOrOverlay(mc) || mc.player.isSpectator()) {
+//$$             return false;
+//$$         }
+//$$         int wheel = (int) Math.round(direction);
+//$$         if (wheel != 0) {
+//$$             advanceByWheel(wheel);
+//$$         }
+//$$         return true;
+//$$     }
+//#endif
 
     /** 响应键盘 1~9 快捷键；返回 true 表示已由控制器完全接管，无需原版再重复 setSelectedSlot。 */
     public boolean onNumberKeySelect(int slot) {
@@ -266,7 +286,7 @@ public final class HotbarController {
             return false;
         }
         // 创造模式按住 Ctrl 拾取方块实体数据时，保留原版逻辑以获取完整 NBT 数据
-        if (mc.player.hasInfiniteMaterials() && mc.hasControlDown()) {
+        if (GuiCompat.hasInfiniteMaterials(mc.player) && GuiCompat.hasControlDown(mc)) {
             return false;
         }
 
@@ -284,7 +304,7 @@ public final class HotbarController {
         // 若当前选中格已匹配目标物品，无需任何切换
         if (displayed.contains(selectedRow)) {
             ItemStack current = resolveVisualItem(inventory, selectedRow, selectedColumn);
-            if (!current.isEmpty() && ItemStack.isSameItemSameComponents(current, target)) {
+            if (!current.isEmpty() && GuiCompat.isSameItemSameData(current, target)) {
                 return true;
             }
         }
@@ -295,7 +315,7 @@ public final class HotbarController {
                 int visualSlot = resolveVisualInventorySlot(row, col);
                 if (visualSlot >= 0 && visualSlot < SLOTS_PER_BAR) {
                     ItemStack stack = inventory.getItem(visualSlot);
-                    if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, target)) {
+                    if (!stack.isEmpty() && GuiCompat.isSameItemSameData(stack, target)) {
                         selectRowAndColumn(row, col, true);
                         return true;
                     }
@@ -307,7 +327,7 @@ public final class HotbarController {
         for (HotbarRowType row : displayed) {
             for (int col = 0; col < SLOTS_PER_BAR; col++) {
                 ItemStack stack = resolveVisualItem(inventory, row, col);
-                if (!stack.isEmpty() && ItemStack.isSameItemSameComponents(stack, target)) {
+                if (!stack.isEmpty() && GuiCompat.isSameItemSameData(stack, target)) {
                     selectRowAndColumn(row, col, true);
                     return true;
                 }
@@ -325,7 +345,7 @@ public final class HotbarController {
         if (hitResult instanceof BlockHitResult blockHit) {
             BlockPos pos = blockHit.getBlockPos();
             BlockState state = mc.level.getBlockState(pos);
-            return state.getCloneItemStack(mc.level, pos, false);
+            return GuiCompat.cloneBlockItem(mc.level, pos, state);
         }
         if (hitResult instanceof EntityHitResult entityHit) {
             ItemStack pick = entityHit.getEntity().getPickResult();
@@ -396,7 +416,7 @@ public final class HotbarController {
             returnBorrowedSlot();
         }
         if (config.switchMode == HotbarSwitchMode.SINGLE_KEEP && visualRowToPhysicalRow[0] != 0) {
-            executeRowSwapToFront(HotbarRowType.HOTBAR, clampSlot(mc.player.getInventory().getSelectedSlot()));
+            executeRowSwapToFront(HotbarRowType.HOTBAR, clampSlot(GuiCompat.selectedSlot(mc.player.getInventory())));
         }
     }
 
@@ -456,7 +476,7 @@ public final class HotbarController {
                 applyVanillaSelectedSlot(targetCol);
             } else {
                 int invSlot = targetRow.initialPhysicalRow() * SLOTS_PER_BAR + targetCol;
-                int hotbarSlot = clampSlot(mc.player.getInventory().getSelectedSlot());
+                int hotbarSlot = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
                 if (executeSingleSlotSwap(invSlot, hotbarSlot)) {
                     selectedRow = HotbarRowType.HOTBAR;
                     selectedColumn = hotbarSlot;
@@ -517,8 +537,7 @@ public final class HotbarController {
             if (screenSlot.isEmpty()) {
                 return false;
             }
-            mc.gameMode.handleContainerInput(
-                    handler.containerId, screenSlot.getAsInt(), i, ContainerInput.SWAP, mc.player);
+            GuiCompat.swapSlot(mc, handler.containerId, screenSlot.getAsInt(), i, mc.player);
         }
 
         if (holderInitialRow >= 0) {
@@ -553,12 +572,8 @@ public final class HotbarController {
         if (borrowedHotbarSlot >= 0 && borrowedBackpackInitialSlot >= SLOTS_PER_BAR) {
             OptionalInt oldBackScreenSlot = handler.findSlot(inventory, borrowedBackpackInitialSlot);
             if (oldBackScreenSlot.isPresent()) {
-                mc.gameMode.handleContainerInput(
-                        handler.containerId,
-                        oldBackScreenSlot.getAsInt(),
-                        borrowedHotbarSlot,
-                        ContainerInput.SWAP,
-                        mc.player);
+                GuiCompat.swapSlot(
+                        mc, handler.containerId, oldBackScreenSlot.getAsInt(), borrowedHotbarSlot, mc.player);
             }
             borrowedHotbarSlot = -1;
             borrowedBackpackInitialSlot = -1;
@@ -568,8 +583,7 @@ public final class HotbarController {
         if (refreshedTargetScreenSlot.isEmpty()) {
             return false;
         }
-        mc.gameMode.handleContainerInput(
-                handler.containerId, refreshedTargetScreenSlot.getAsInt(), borrowSlot, ContainerInput.SWAP, mc.player);
+        GuiCompat.swapSlot(mc, handler.containerId, refreshedTargetScreenSlot.getAsInt(), borrowSlot, mc.player);
 
         borrowedHotbarSlot = borrowSlot;
         borrowedBackpackInitialSlot = targetBackpackSlot;
@@ -586,8 +600,7 @@ public final class HotbarController {
         if (screenSlot.isEmpty()) {
             return false;
         }
-        mc.gameMode.handleContainerInput(
-                handler.containerId, screenSlot.getAsInt(), hotbarSlot, ContainerInput.SWAP, mc.player);
+        GuiCompat.swapSlot(mc, handler.containerId, screenSlot.getAsInt(), hotbarSlot, mc.player);
         return true;
     }
 
@@ -605,8 +618,7 @@ public final class HotbarController {
         if (screenSlot.isEmpty()) {
             return false;
         }
-        mc.gameMode.handleContainerInput(
-                handler.containerId, screenSlot.getAsInt(), borrowedHotbarSlot, ContainerInput.SWAP, mc.player);
+        GuiCompat.swapSlot(mc, handler.containerId, screenSlot.getAsInt(), borrowedHotbarSlot, mc.player);
         borrowedHotbarSlot = -1;
         borrowedBackpackInitialSlot = -1;
         return true;
@@ -646,7 +658,7 @@ public final class HotbarController {
             }
         }
         if (visualRowToPhysicalRow[0] != 0) {
-            executeRowSwapToFront(HotbarRowType.HOTBAR, clampSlot(mc.player.getInventory().getSelectedSlot()));
+            executeRowSwapToFront(HotbarRowType.HOTBAR, clampSlot(GuiCompat.selectedSlot(mc.player.getInventory())));
         }
     }
 
@@ -654,7 +666,7 @@ public final class HotbarController {
         if (borrowedHotbarSlot >= 0 && borrowedHotbarSlot < SLOTS_PER_BAR) {
             return borrowedHotbarSlot;
         }
-        return mc.player == null ? 0 : clampSlot(mc.player.getInventory().getSelectedSlot());
+        return mc.player == null ? 0 : clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
     }
 
     private boolean canSendInventoryPackets() {
@@ -676,7 +688,7 @@ public final class HotbarController {
             return;
         }
         int clamped = clampSlot(slot);
-        mc.player.getInventory().setSelectedSlot(clamped);
+        GuiCompat.setSelectedSlot(mc.player.getInventory(), clamped);
         ((MultiPlayerGameModeAccessor) mc.gameMode).longHotbar$ensureHasSentCarriedItem();
     }
 

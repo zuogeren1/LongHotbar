@@ -1,5 +1,8 @@
 package me.zuogeren.longhotbar.compat.cloth;
 
+//#if MC < 12000
+//$$ import com.mojang.blaze3d.vertex.PoseStack;
+//#endif
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -18,8 +21,11 @@ import me.zuogeren.longhotbar.hotbar.HotbarSwitchMode;
 import me.zuogeren.longhotbar.hotbar.HotbarVerticalDirection;
 import me.zuogeren.longhotbar.ui.HotbarLayoutEditorScreen;
 import me.zuogeren.longhotbar.util.ClientScreens;
+import me.zuogeren.longhotbar.util.GuiCompat;
 import net.minecraft.client.Minecraft;
+//#if MC >= 12000
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+//#endif
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.narration.NarratableEntry;
@@ -45,7 +51,7 @@ public final class LongHotbarConfigScreen {
 
         ConfigBuilder builder = ConfigBuilder.create()
                 .setParentScreen(parent)
-                .setTitle(Component.translatable("config.long-hotbar.title"));
+                .setTitle(GuiCompat.translatable("config.long-hotbar.title"));
 
         builder.setSavingRunnable(() -> {
             config.save();
@@ -75,50 +81,50 @@ public final class LongHotbarConfigScreen {
             LongHotbarConfig defaults,
             boolean[] nextEnabled) {
         ConfigCategory category = builder.getOrCreateCategory(
-                Component.translatable("config.long-hotbar.category.general"));
+                GuiCompat.translatable("config.long-hotbar.category.general"));
 
         category.addEntry(entryBuilder
-                .startBooleanToggle(Component.translatable("config.long-hotbar.option.enabled"), nextEnabled[0])
+                .startBooleanToggle(GuiCompat.translatable("config.long-hotbar.option.enabled"), nextEnabled[0])
                 .setDefaultValue(defaults.enabled)
-                .setTooltip(Component.translatable("config.long-hotbar.option.enabled.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.enabled.tooltip"))
                 .setSaveConsumer(value -> nextEnabled[0] = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startEnumSelector(
-                        Component.translatable("config.long-hotbar.option.layout_mode"),
+                        GuiCompat.translatable("config.long-hotbar.option.layout_mode"),
                         HotbarLayoutMode.class,
                         config.layoutMode)
                 .setDefaultValue(defaults.layoutMode)
                 .setEnumNameProvider(value -> enumLabel("layout_mode", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.layout_mode.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.layout_mode.tooltip"))
                 .setSaveConsumer(value -> config.layoutMode = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.show_bottom_row"),
+                        GuiCompat.translatable("config.long-hotbar.option.show_bottom_row"),
                         config.showBottomRow)
                 .setDefaultValue(defaults.showBottomRow)
-                .setTooltip(Component.translatable("config.long-hotbar.option.show_bottom_row.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.show_bottom_row.tooltip"))
                 .setSaveConsumer(value -> config.showBottomRow = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.show_middle_row"),
+                        GuiCompat.translatable("config.long-hotbar.option.show_middle_row"),
                         config.showMiddleRow)
                 .setDefaultValue(defaults.showMiddleRow)
-                .setTooltip(Component.translatable("config.long-hotbar.option.show_middle_row.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.show_middle_row.tooltip"))
                 .setSaveConsumer(value -> config.showMiddleRow = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.show_top_row"),
+                        GuiCompat.translatable("config.long-hotbar.option.show_top_row"),
                         config.showTopRow)
                 .setDefaultValue(defaults.showTopRow)
-                .setTooltip(Component.translatable("config.long-hotbar.option.show_top_row.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.show_top_row.tooltip"))
                 .setSaveConsumer(value -> config.showTopRow = value)
                 .build());
     }
@@ -129,60 +135,60 @@ public final class LongHotbarConfigScreen {
             LongHotbarConfig config,
             LongHotbarConfig defaults) {
         ConfigCategory category = builder.getOrCreateCategory(
-                Component.translatable("config.long-hotbar.category.behavior"));
+                GuiCompat.translatable("config.long-hotbar.category.behavior"));
 
         category.addEntry(entryBuilder
                 .startEnumSelector(
-                        Component.translatable("config.long-hotbar.option.switch_mode"),
+                        GuiCompat.translatable("config.long-hotbar.option.switch_mode"),
                         HotbarSwitchMode.class,
                         config.switchMode)
                 .setDefaultValue(defaults.switchMode)
                 .setEnumNameProvider(value -> enumLabel("switch_mode", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.switch_mode.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.switch_mode.tooltip"))
                 .setSaveConsumer(value -> config.switchMode = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startEnumSelector(
-                        Component.translatable("config.long-hotbar.option.vertical_direction"),
+                        GuiCompat.translatable("config.long-hotbar.option.vertical_direction"),
                         HotbarVerticalDirection.class,
                         config.verticalDirection)
                 .setDefaultValue(defaults.verticalDirection)
                 .setEnumNameProvider(value -> enumLabel("vertical_direction", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.vertical_direction.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.vertical_direction.tooltip"))
                 .setSaveConsumer(value -> config.verticalDirection = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startIntSlider(
-                        Component.translatable("config.long-hotbar.option.debounce_ms"),
+                        GuiCompat.translatable("config.long-hotbar.option.debounce_ms"),
                         config.debounceMs,
                         0,
                         500)
                 .setDefaultValue(defaults.debounceMs)
-                .setTextGetter(value -> Component.translatable("config.long-hotbar.unit.ms", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.debounce_ms.tooltip"))
+                .setTextGetter(value -> GuiCompat.translatable("config.long-hotbar.unit.ms", value))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.debounce_ms.tooltip"))
                 .setSaveConsumer(value -> config.debounceMs = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.number_keys_return_first_bar"),
+                        GuiCompat.translatable("config.long-hotbar.option.number_keys_return_first_bar"),
                         config.numberKeysReturnFirstBar)
                 .setDefaultValue(defaults.numberKeysReturnFirstBar)
-                .setTooltip(Component.translatable("config.long-hotbar.option.number_keys_return_first_bar.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.number_keys_return_first_bar.tooltip"))
                 .setSaveConsumer(value -> config.numberKeysReturnFirstBar = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startIntSlider(
-                        Component.translatable("config.long-hotbar.option.boost_scroll_step"),
+                        GuiCompat.translatable("config.long-hotbar.option.boost_scroll_step"),
                         config.boostScrollStep,
                         1,
                         18)
                 .setDefaultValue(defaults.boostScrollStep)
-                .setTextGetter(value -> Component.translatable("config.long-hotbar.unit.slots", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.boost_scroll_step.tooltip"))
+                .setTextGetter(value -> GuiCompat.translatable("config.long-hotbar.unit.slots", value))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.boost_scroll_step.tooltip"))
                 .setSaveConsumer(value -> config.boostScrollStep = value)
                 .build());
     }
@@ -194,75 +200,75 @@ public final class LongHotbarConfigScreen {
             LongHotbarConfig defaults,
             Screen grandParent) {
         ConfigCategory category = builder.getOrCreateCategory(
-                Component.translatable("config.long-hotbar.category.layout"));
+                GuiCompat.translatable("config.long-hotbar.category.layout"));
 
         category.addEntry(new OpenLayoutEditorEntry(grandParent));
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.auto_fit_width"),
+                        GuiCompat.translatable("config.long-hotbar.option.auto_fit_width"),
                         config.autoFitWidth)
                 .setDefaultValue(defaults.autoFitWidth)
-                .setTooltip(Component.translatable("config.long-hotbar.option.auto_fit_width.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.auto_fit_width.tooltip"))
                 .setSaveConsumer(value -> config.autoFitWidth = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startDoubleField(
-                        Component.translatable("config.long-hotbar.option.scaling"),
+                        GuiCompat.translatable("config.long-hotbar.option.scaling"),
                         config.scaling)
                 .setDefaultValue(defaults.scaling)
                 .setMin(0.5D)
                 .setMax(2.0D)
-                .setTooltip(Component.translatable("config.long-hotbar.option.scaling.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.scaling.tooltip"))
                 .setSaveConsumer(value -> config.scaling = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startIntField(
-                        Component.translatable("config.long-hotbar.option.offset_x"),
+                        GuiCompat.translatable("config.long-hotbar.option.offset_x"),
                         config.offsetX)
                 .setDefaultValue(defaults.offsetX)
                 .setMin(-1000)
                 .setMax(1000)
-                .setTooltip(Component.translatable("config.long-hotbar.option.offset_x.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.offset_x.tooltip"))
                 .setSaveConsumer(value -> config.offsetX = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startIntField(
-                        Component.translatable("config.long-hotbar.option.offset_y"),
+                        GuiCompat.translatable("config.long-hotbar.option.offset_y"),
                         config.offsetY)
                 .setDefaultValue(defaults.offsetY)
                 .setMin(-1000)
                 .setMax(1000)
-                .setTooltip(Component.translatable("config.long-hotbar.option.offset_y.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.offset_y.tooltip"))
                 .setSaveConsumer(value -> config.offsetY = value)
                 .build());
 
         category.addEntry(entryBuilder
                 .startIntSlider(
-                        Component.translatable("config.long-hotbar.option.vertical_row_gap"),
+                        GuiCompat.translatable("config.long-hotbar.option.vertical_row_gap"),
                         config.verticalRowGap,
                         0,
                         8)
                 .setDefaultValue(defaults.verticalRowGap)
-                .setTextGetter(value -> Component.translatable("config.long-hotbar.unit.px", value))
-                .setTooltip(Component.translatable("config.long-hotbar.option.vertical_row_gap.tooltip"))
+                .setTextGetter(value -> GuiCompat.translatable("config.long-hotbar.unit.px", value))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.vertical_row_gap.tooltip"))
                 .setSaveConsumer(value -> config.verticalRowGap = value)
                 .build());
 
         SubCategoryBuilder customSub = entryBuilder
-                .startSubCategory(Component.translatable("config.long-hotbar.subcategory.custom_positions"))
+                .startSubCategory(GuiCompat.translatable("config.long-hotbar.subcategory.custom_positions"))
                 .setExpanded(config.layoutMode == HotbarLayoutMode.CUSTOM)
-                .setTooltip(Component.translatable("config.long-hotbar.subcategory.custom_positions.tooltip"));
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.subcategory.custom_positions.tooltip"));
 
         customSub.add(entryBuilder
                 .startBooleanToggle(
-                        Component.translatable("config.long-hotbar.option.custom_rotate_items"),
+                        GuiCompat.translatable("config.long-hotbar.option.custom_rotate_items"),
                         config.customRotateItems)
                 .setDefaultValue(defaults.customRotateItems)
-                .setTooltip(Component.translatable("config.long-hotbar.option.custom_rotate_items.tooltip"))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.custom_rotate_items.tooltip"))
                 .setSaveConsumer(value -> config.customRotateItems = value)
                 .build());
 
@@ -332,7 +338,7 @@ public final class LongHotbarConfigScreen {
             int defaultValue,
             IntConsumer saver) {
         sub.add(entryBuilder
-                .startIntField(Component.translatable(translationKey), currentValue)
+                .startIntField(GuiCompat.translatable(translationKey), currentValue)
                 .setDefaultValue(defaultValue)
                 .setMin(-2000)
                 .setMax(2000)
@@ -348,7 +354,7 @@ public final class LongHotbarConfigScreen {
             int defaultValue,
             IntConsumer saver) {
         sub.add(entryBuilder
-                .startIntField(Component.translatable(translationKey), currentValue)
+                .startIntField(GuiCompat.translatable(translationKey), currentValue)
                 .setDefaultValue(defaultValue)
                 .setMin(-360)
                 .setMax(360)
@@ -357,7 +363,7 @@ public final class LongHotbarConfigScreen {
     }
 
     private static Component enumLabel(String optionKey, Enum<?> value) {
-        return Component.translatable(
+        return GuiCompat.translatable(
                 "config.long-hotbar.enum." + optionKey + "." + value.name().toLowerCase(Locale.ROOT));
     }
 
@@ -370,15 +376,17 @@ public final class LongHotbarConfigScreen {
 
         private OpenLayoutEditorEntry(Screen grandParent) {
             super(
-                    Component.translatable("config.long-hotbar.option.open_layout_editor"),
+                    GuiCompat.translatable("config.long-hotbar.option.open_layout_editor"),
                     () -> Optional.of(new Component[] {
-                        Component.translatable("config.long-hotbar.option.open_layout_editor.tooltip")
+                        GuiCompat.translatable("config.long-hotbar.option.open_layout_editor.tooltip")
                     }));
-            this.button = Button.builder(
-                            Component.translatable("config.long-hotbar.option.open_layout_editor.button"),
-                            btn -> openEditor(grandParent))
-                    .bounds(0, 0, BUTTON_WIDTH, BUTTON_HEIGHT)
-                    .build();
+            this.button = GuiCompat.buildButton(
+                    0,
+                    0,
+                    BUTTON_WIDTH,
+                    BUTTON_HEIGHT,
+                    GuiCompat.translatable("config.long-hotbar.option.open_layout_editor.button"),
+                    btn -> openEditor(grandParent));
         }
 
         private void openEditor(Screen grandParent) {
@@ -409,6 +417,20 @@ public final class LongHotbarConfigScreen {
             return Optional.empty();
         }
 
+//#if MC >= 260400
+//$$         @Override
+//$$         public void extractRenderState(
+//$$                 GuiGraphicsExtractor graphics,
+//$$                 int index,
+//$$                 int y,
+//$$                 int x,
+//$$                 int entryWidth,
+//$$                 int entryHeight,
+//$$                 boolean isHovered) {
+//$$             super.extractRenderState(graphics, index, y, x, entryWidth, entryHeight, isHovered);
+//$$             drawEntry(graphics, y, x, entryWidth, graphics.mouseX(), graphics.mouseY(), 0.0F);
+//$$         }
+//#elseif MC >= 260000
         @Override
         public void extractRenderState(
                 GuiGraphicsExtractor graphics,
@@ -422,16 +444,59 @@ public final class LongHotbarConfigScreen {
                 boolean isHovered,
                 float delta) {
             super.extractRenderState(graphics, index, y, x, entryWidth, entryHeight, mouseX, mouseY, isHovered, delta);
-            Minecraft mc = Minecraft.getInstance();
-            graphics.text(mc.font, getDisplayedFieldName(), x, y + 6, getPreferredTextColor());
-            button.active = isEditable();
-            button.setX(x + entryWidth - BUTTON_WIDTH);
-            button.setY(y);
-//#if MC >= 260400
-//$$             button.extractRenderState(graphics);
+            drawEntry(graphics, y, x, entryWidth, mouseX, mouseY, delta);
+        }
+//#elseif MC >= 12000
+//$$         @Override
+//$$         public void render(
+//$$                 GuiGraphics graphics,
+//$$                 int index,
+//$$                 int y,
+//$$                 int x,
+//$$                 int entryWidth,
+//$$                 int entryHeight,
+//$$                 int mouseX,
+//$$                 int mouseY,
+//$$                 boolean isHovered,
+//$$                 float delta) {
+//$$             super.render(graphics, index, y, x, entryWidth, entryHeight, mouseX, mouseY, isHovered, delta);
+//$$             drawEntry(graphics, y, x, entryWidth, mouseX, mouseY, delta);
+//$$         }
 //#else
-            button.extractRenderState(graphics, mouseX, mouseY, delta);
+//$$         @Override
+//$$         public void render(
+//$$                 PoseStack graphics,
+//$$                 int index,
+//$$                 int y,
+//$$                 int x,
+//$$                 int entryWidth,
+//$$                 int entryHeight,
+//$$                 int mouseX,
+//$$                 int mouseY,
+//$$                 boolean isHovered,
+//$$                 float delta) {
+//$$             super.render(graphics, index, y, x, entryWidth, entryHeight, mouseX, mouseY, isHovered, delta);
+//$$             drawEntry(graphics, y, x, entryWidth, mouseX, mouseY, delta);
+//$$         }
 //#endif
+
+        private void drawEntry(
+//#if MC >= 12000
+                GuiGraphicsExtractor graphics,
+//#else
+//$$                 PoseStack graphics,
+//#endif
+                int y,
+                int x,
+                int entryWidth,
+                int mouseX,
+                int mouseY,
+                float delta) {
+            Minecraft mc = Minecraft.getInstance();
+            GuiCompat.drawText(graphics, mc.font, getDisplayedFieldName(), x, y + 6, getPreferredTextColor());
+            button.active = isEditable();
+            GuiCompat.setButtonPos(button, x + entryWidth - BUTTON_WIDTH, y);
+            GuiCompat.renderWidget(button, graphics, mouseX, mouseY, delta);
         }
 
 //#if MC >= 260400

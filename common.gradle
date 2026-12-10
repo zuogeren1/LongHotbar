@@ -1,9 +1,16 @@
 // LongHotbar 各版本共用的构建逻辑（由 versions/<mc版本>/build.gradle 引用）。
 final int mcVersion = project.mcVersion
 final boolean unobfuscated = mcVersion >= 26_00_00
+final int javaVer = project.hasProperty('java_version')
+		? Integer.parseInt(project.findProperty('java_version').toString())
+		: (mcVersion >= 26_00_00 ? 25 : (mcVersion >= 1_20_05 ? 21 : 17))
+final String implCfg = unobfuscated ? 'implementation' : 'modImplementation'
+final String compileOnlyCfg = unobfuscated ? 'compileOnly' : 'modCompileOnly'
+final String localRuntimeCfg = unobfuscated ? 'localRuntime' : 'modLocalRuntime'
 
 apply plugin: unobfuscated ? 'net.fabricmc.fabric-loom' : 'net.fabricmc.fabric-loom-remap'
 apply plugin: 'com.replaymod.preprocess'
+apply plugin: 'me.modmuss50.mod-publish-plugin'
 
 base {
 	archivesName = project.archives_base_name + '-' + project.minecraft_version
@@ -15,7 +22,32 @@ repositories {
 	mavenLocal()
 	mavenCentral()
 	maven {
-		url 'https://maven.aliyun.com/nexus/content/groups/public'
+		url 'https://maven.fabricmc.net/'
+	}
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'Shedaniel'
+				url 'https://maven.shedaniel.me/'
+			}
+		}
+		filter {
+			includeGroupAndSubgroups('me.shedaniel')
+		}
+	}
+	exclusiveContent {
+		forRepository {
+			maven {
+				name = 'TerraformersMC'
+				url 'https://maven.terraformersmc.com/'
+			}
+		}
+		filter {
+			includeGroupAndSubgroups('com.terraformersmc')
+		}
+	}
+	maven {
+		url 'https://maven.aliyun.com/repository/public'
 	}
 	maven {
 		url 'https://repository.hanbings.io/proxy'
@@ -23,57 +55,64 @@ repositories {
 	maven {
 		url 'https://jitpack.io'
 	}
-	maven {
-		url 'https://maven.fabricmc.net/'
-	}
-	maven {
-		url 'https://maven.shedaniel.me/'
-	}
-	maven {
-		url 'https://maven.terraformersmc.com/'
-	}
 }
 
 dependencies {
 	minecraft("com.mojang:minecraft:${project.minecraft_version}") {
 		transitive = false
 	}
-	implementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
-	compileOnly("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
-		exclude(group: "net.fabricmc.fabric-api")
-		exclude(group: "net.fabricmc")
+	if (!unobfuscated) {
+		mappings loom.officialMojangMappings()
 	}
-	compileOnly("com.terraformersmc:modmenu:${project.modmenu_version}") {
-		exclude(group: "net.fabricmc.fabric-api")
-		exclude(group: "net.fabricmc")
+	dependencies.add(implCfg, "net.fabricmc:fabric-loader:${project.loader_version}")
+	dependencies.add(implCfg, "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}")
+	[compileOnlyCfg, localRuntimeCfg].each { cfg ->
+		dependencies.add(cfg, "me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+			exclude(group: "net.fabricmc.fabric-api")
+			exclude(group: "net.fabricmc")
+		}
+		dependencies.add(cfg, "com.terraformersmc:modmenu:${project.modmenu_version}") {
+			exclude(group: "net.fabricmc.fabric-api")
+			exclude(group: "net.fabricmc")
+			exclude(group: "eu.pb4")
+		}
 	}
 }
 
 def modResourcesVersion = project.mod_version
 def modResourcesMinecraftDependency = project.findProperty('minecraft_dependency') ?: project.minecraft_version
+def modResourcesJavaVersion = javaVer.toString()
+def modResourcesMixinLevel = "JAVA_${javaVer}".toString()
 
 processResources {
 	inputs.property "version", modResourcesVersion
 	inputs.property "minecraft_version", modResourcesMinecraftDependency
+	inputs.property "java_version", modResourcesJavaVersion
+	inputs.property "mixin_compatibility_level", modResourcesMixinLevel
 
 	filesMatching("fabric.mod.json") {
 		expand(
 				"version": modResourcesVersion,
-				"minecraft_version": modResourcesMinecraftDependency
+				"minecraft_version": modResourcesMinecraftDependency,
+				"java_version": modResourcesJavaVersion
+		)
+	}
+	filesMatching("longhotbar.mixins.json") {
+		expand(
+				"mixin_compatibility_level": modResourcesMixinLevel
 		)
 	}
 }
 
 tasks.withType(JavaCompile).configureEach {
-	it.options.release = 25
+	it.options.release = javaVer
 	options.encoding = "UTF-8"
 	options.compilerArgs << "-Xmaxerrs" << "10000"
 }
 
 java {
-	sourceCompatibility = JavaVersion.VERSION_25
-	targetCompatibility = JavaVersion.VERSION_25
+	sourceCompatibility = JavaVersion.toVersion(javaVer)
+	targetCompatibility = JavaVersion.toVersion(javaVer)
 }
 
 tasks.named("runClient", JavaExec) {
@@ -107,6 +146,46 @@ jar {
 	if (license.isFile()) {
 		from(license) {
 			rename { "${it}_${licenseSuffix}" }
+		}
+	}
+}
+
+def cfProjectId = (project.findProperty("curseforge_project_id") ?: "").toString().trim()
+def cfReleaseTypeName = (project.findProperty("curseforge_release_type") ?: "STABLE").toString().trim().toUpperCase(Locale.ROOT)
+def publishDryRun = Boolean.parseBoolean((project.findProperty("publish_dry_run") ?: "false").toString())
+def changelogFile = rootProject.file("CHANGELOG.md")
+def publishChangelog = changelogFile.isFile()
+		? changelogFile.getText("UTF-8")
+		: "LongHotbar ${project.mod_version} for Minecraft ${project.minecraft_version}"
+
+publishMods {
+	file = tasks.named(unobfuscated ? "jar" : "remapJar").flatMap { it.archiveFile }
+	version = "${project.mod_version}+${project.minecraft_version}"
+	displayName = "LongHotbar ${project.mod_version} (MC ${project.minecraft_version})"
+	changelog = publishChangelog
+	type = cfReleaseTypeName == "BETA" ? BETA : (cfReleaseTypeName == "ALPHA" ? ALPHA : STABLE)
+	modLoaders.add("fabric")
+	dryRun = publishDryRun
+
+	curseforge {
+		projectId = cfProjectId.isEmpty() ? "0" : cfProjectId
+		accessToken = publishDryRun
+				? providers.environmentVariable("CURSEFORGE_TOKEN").orElse("dry-run")
+				: providers.environmentVariable("CURSEFORGE_TOKEN")
+		minecraftVersions.add(project.minecraft_version.toString())
+		javaVersions.add(JavaVersion.toVersion(javaVer))
+		client = true
+		server = false
+		changelogType = "markdown"
+		requires("fabric-api")
+		optional("cloth-config", "modmenu")
+	}
+}
+
+tasks.matching { it.name == "publishCurseforge" }.configureEach {
+	doFirst {
+		if (!publishDryRun && cfProjectId.isEmpty()) {
+			throw new GradleException("请先在 gradle.properties 中填写 curseforge_project_id（或传 -Pcurseforge_project_id=...）")
 		}
 	}
 }

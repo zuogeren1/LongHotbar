@@ -6,6 +6,8 @@ plugins {
 	// https://github.com/ReplayMod/preprocessor
 	// https://github.com/Fallen-Breath/preprocessor
 	id 'com.replaymod.preprocess' version 'c5abb4fb12'
+
+	id 'me.modmuss50.mod-publish-plugin' version '2.2.1' apply false
 }
 
 // 版本节点：26.1 -> 260100，26.2 -> 260200，26.3 -> 260300，26.4 -> 260400。
@@ -13,11 +15,29 @@ plugins {
 preprocess {
 	strictExtraMappings = false
 
+	def mc1182 = createNode('1.18.2', 1_18_02, '')
+	def mc1192 = createNode('1.19.2', 1_19_02, '')
+	def mc1201 = createNode('1.20.1', 1_20_01, '')
+	def mc1204 = createNode('1.20.4', 1_20_04, '')
+	def mc1206 = createNode('1.20.6', 1_20_06, '')
+	def mc1211 = createNode('1.21.1', 1_21_01, '')
+	def mc1214 = createNode('1.21.4', 1_21_04, '')
+	def mc1218 = createNode('1.21.8', 1_21_08, '')
+	def mc12111 = createNode('1.21.11', 1_21_11, '')
 	def mc261 = createNode('26.1', 26_01_00, '')
 	def mc262 = createNode('26.2', 26_02_00, '')
 	def mc263 = createNode('26.3', 26_03_00, '')
 	def mc264 = createNode('26.4', 26_04_00, '')
 
+	mc1182.link(mc1192, file('versions/mapping-1.18.2-1.19.2.txt'))
+	mc1192.link(mc1201, file('versions/mapping-1.19.2-1.20.1.txt'))
+	mc1201.link(mc1204, file('versions/mapping-1.20.1-1.20.4.txt'))
+	mc1204.link(mc1206, file('versions/mapping-1.20.4-1.20.6.txt'))
+	mc1206.link(mc1211, file('versions/mapping-1.20.6-1.21.1.txt'))
+	mc1211.link(mc1214, file('versions/mapping-1.21.1-1.21.4.txt'))
+	mc1214.link(mc1218, file('versions/mapping-1.21.4-1.21.8.txt'))
+	mc1218.link(mc12111, file('versions/mapping-1.21.8-1.21.11.txt'))
+	mc12111.link(mc261, file('versions/mapping-1.21.11-26.1.txt'))
 	mc261.link(mc262, file('versions/mapping-26.1-26.2.txt'))
 	mc262.link(mc263, file('versions/mapping-26.2-26.3.txt'))
 	mc263.link(mc264, file('versions/mapping-26.3-26.4.txt'))
