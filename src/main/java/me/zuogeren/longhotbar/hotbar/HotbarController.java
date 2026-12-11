@@ -6,18 +6,25 @@ import java.util.List;
 import java.util.OptionalInt;
 import me.zuogeren.longhotbar.LongHotbarMod;
 import me.zuogeren.longhotbar.config.LongHotbarConfig;
+import me.zuogeren.longhotbar.mixin.KeyMappingAccessor;
 import me.zuogeren.longhotbar.mixin.MultiPlayerGameModeAccessor;
 import me.zuogeren.longhotbar.util.ClientScreens;
 import me.zuogeren.longhotbar.util.GuiCompat;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 //#if MC >= 12102
 import net.minecraft.client.ScrollWheelHandler;
 import org.joml.Vector2i;
 //#endif
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -62,6 +69,17 @@ public final class HotbarController {
 
     /** 刚开启时从当前原版选中槽对齐一次，避免首次开启高亮位置错位。 */
     private boolean cursorInitialized = false;
+
+    /** 容器界面打开前暂存的扩展栏状态（用于开启“打开容器自动归位”时在关闭后复原）。 */
+    private boolean hasSavedScreenRestore = false;
+    private HotbarRowType savedRowBeforeScreen = HotbarRowType.HOTBAR;
+    private int savedColBeforeScreen = 0;
+    private int savedFrontRowBeforeScreen = 0;
+    private boolean savedHadBorrowBeforeScreen = false;
+
+    /** ClientSort 整理结束后的视觉行重排挂起状态。 */
+    private boolean pendingReorderAfterClientSort = false;
+    private boolean pendingReorderHotbarScope = false;
 
     public HotbarController(LongHotbarConfig config) {
         this.config = config;
@@ -126,6 +144,28 @@ public final class HotbarController {
     }
 
     /**
+     * 返回当前扩展快捷栏选中的视觉主手物品（用于第一人称手持与 HUD 物品名称的即时预览，
+     * 无需等待防抖延迟或服务端同步）。
+     */
+    public ItemStack resolveVisualSelectedItem(LocalPlayer player) {
+        if (player == null) {
+            return ItemStack.EMPTY;
+        }
+        if (!LongHotbarMod.isActive()
+                || !config.instantVisualHeldItem
+                || player.isSpectator()
+                || (player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND)) {
+            return player.getMainHandItem();
+        }
+        HotbarRowType row = effectiveSelectedRow(displayedRows());
+        int slot = resolveVisualInventorySlot(row, selectedColumn);
+        if (slot < 0 || slot >= Inventory.INVENTORY_SIZE) {
+            return player.getMainHandItem();
+        }
+        return player.getInventory().getItem(slot);
+    }
+
+    /**
      * 每帧渲染前同步一次状态：确保模块刚开启时高亮与玩家当前主手槽对齐，
      * 并在未挂起防抖时把外部改动的物理槽同步到 HUD。
      */
@@ -133,6 +173,7 @@ public final class HotbarController {
         if (player == null) {
             return;
         }
+        flushPendingClientSortReorder();
         int vanillaSelected = clampSlot(GuiCompat.selectedSlot(player.getInventory()));
         if (!cursorInitialized) {
             cursorInitialized = true;
@@ -144,15 +185,24 @@ public final class HotbarController {
             return;
         }
         HotbarSwitchMode mode = config.switchMode;
-        if (mode == HotbarSwitchMode.ROW_SWAP
-                && visualRowToPhysicalRow[selectedRow.initialPhysicalRow()] == 0) {
-            selectedColumn = vanillaSelected;
-        } else if (mode == HotbarSwitchMode.SINGLE_RESTORE
-                && selectedRow == HotbarRowType.HOTBAR
-                && borrowedHotbarSlot < 0) {
-            selectedColumn = vanillaSelected;
-        } else if (mode == HotbarSwitchMode.SINGLE_KEEP && selectedRow == HotbarRowType.HOTBAR) {
-            selectedColumn = vanillaSelected;
+        if (mode == HotbarSwitchMode.ROW_SWAP) {
+            if (visualRowToPhysicalRow[selectedRow.initialPhysicalRow()] == 0) {
+                selectedColumn = vanillaSelected;
+            } else if (!hasSavedScreenRestore) {
+                resyncSelectionToPhysicalFront();
+            }
+        } else if (mode == HotbarSwitchMode.SINGLE_RESTORE) {
+            if (selectedRow == HotbarRowType.HOTBAR && borrowedHotbarSlot < 0) {
+                selectedColumn = vanillaSelected;
+            } else if (borrowedHotbarSlot < 0 && !hasSavedScreenRestore) {
+                resyncSelectionToPhysicalFront();
+            }
+        } else if (mode == HotbarSwitchMode.SINGLE_KEEP) {
+            if (selectedRow == HotbarRowType.HOTBAR) {
+                selectedColumn = vanillaSelected;
+            } else {
+                resyncSelectionToPhysicalFront();
+            }
         }
     }
 
@@ -167,17 +217,246 @@ public final class HotbarController {
 
     public void onDisable() {
         pendingSwap = false;
+        hasSavedScreenRestore = false;
+        pendingReorderAfterClientSort = false;
         restoreBorrowedOrRowsOnDisable();
         resetStateOnly();
     }
 
     public void onResetWorldOrPlayer() {
         pendingSwap = false;
+        hasSavedScreenRestore = false;
+        pendingReorderAfterClientSort = false;
         resetStateOnly();
         if (mc.player != null) {
             selectedColumn = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
             cursorInitialized = true;
         }
+    }
+
+    /**
+     * 在即将打开容器界面前调用：清理挂起防抖，并在“打开容器自动归位”模式下
+     * 使用当前活动菜单将换位/借位槽位临时还原到原始物理排布。
+     */
+    public void onContainerScreenOpening(Screen nextScreen) {
+        if (!(nextScreen instanceof AbstractContainerScreen<?>)) {
+            return;
+        }
+        if (!LongHotbarMod.isActive()
+                || !isInGameContext()
+                || mc.player.isSpectator()) {
+            pendingSwap = false;
+            return;
+        }
+        boolean autoRestore =
+                config.clientSortCompatMode == HotbarClientSortCompatMode.AUTO_RESTORE_ON_SCREEN
+                        && !(nextScreen instanceof CreativeModeInventoryScreen);
+        if (autoRestore) {
+            AbstractContainerMenu menu = mc.player.containerMenu;
+            if (!canSendMenuPackets(menu)) {
+                if (pendingSwap) {
+                    pendingSwap = false;
+                    resyncSelectionToPhysicalFront();
+                }
+                return;
+            }
+            if (pendingSwap) {
+                if (!hasSavedScreenRestore) {
+                    savedRowBeforeScreen = pendingTargetRow;
+                    savedColBeforeScreen = clampSlot(pendingTargetColumn);
+                    savedFrontRowBeforeScreen = Math.max(0, findInitialRowAtPhysical(0));
+                    savedHadBorrowBeforeScreen =
+                            config.switchMode == HotbarSwitchMode.SINGLE_RESTORE
+                                    && pendingTargetRow != HotbarRowType.HOTBAR;
+                }
+                pendingSwap = false;
+                if (hasSwappedPhysicalState()) {
+                    if (restoreAllSwappedToIdentity(menu, savedColBeforeScreen)) {
+                        hasSavedScreenRestore = true;
+                        selectedRow = HotbarRowType.HOTBAR;
+                        selectedColumn = clampSlot(savedColBeforeScreen);
+                        applyVanillaSelectedSlot(selectedColumn);
+                    }
+                } else if (savedRowBeforeScreen != HotbarRowType.HOTBAR || savedHadBorrowBeforeScreen) {
+                    hasSavedScreenRestore = true;
+                    selectedRow = HotbarRowType.HOTBAR;
+                    selectedColumn = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
+                } else {
+                    selectedRow = HotbarRowType.HOTBAR;
+                    selectedColumn = clampSlot(savedColBeforeScreen);
+                    applyVanillaSelectedSlot(selectedColumn);
+                }
+                return;
+            }
+            if (!hasSwappedPhysicalState()) {
+                return;
+            }
+            if (!hasSavedScreenRestore) {
+                savedRowBeforeScreen = selectedRow;
+                savedColBeforeScreen = selectedColumn;
+                savedFrontRowBeforeScreen = Math.max(0, findInitialRowAtPhysical(0));
+                savedHadBorrowBeforeScreen = borrowedHotbarSlot >= 0;
+            }
+            if (restoreAllSwappedToIdentity(menu, savedColBeforeScreen)) {
+                hasSavedScreenRestore = true;
+                selectedRow = HotbarRowType.HOTBAR;
+                selectedColumn = clampSlot(savedColBeforeScreen);
+                applyVanillaSelectedSlot(selectedColumn);
+            }
+            return;
+        }
+
+        if (pendingSwap && !flushPendingSwap()) {
+            pendingSwap = false;
+            resyncSelectionToPhysicalFront();
+        }
+    }
+
+    /** 容器界面关闭回到游戏主画面后，若此前执行过临时归位，则恢复玩家原本选中的扩展栏。 */
+    public void onContainerScreenClosed() {
+        flushPendingClientSortReorder();
+        if (!hasSavedScreenRestore || ClientScreens.current(mc) != null) {
+            return;
+        }
+        HotbarRowType targetRow = savedRowBeforeScreen;
+        int targetCol = clampSlot(savedColBeforeScreen);
+        int targetFrontRow = savedFrontRowBeforeScreen;
+        boolean hadBorrow = savedHadBorrowBeforeScreen;
+        hasSavedScreenRestore = false;
+
+        if (!LongHotbarMod.isActive() || !isInGameContext() || mc.player.isSpectator()) {
+            return;
+        }
+        HotbarSwitchMode mode = config.switchMode;
+        if (mode == HotbarSwitchMode.ROW_SWAP) {
+            selectedRow = targetRow;
+            selectedColumn = targetCol;
+            if (!executeRowSwapToFront(targetRow, targetCol)) {
+                scheduleImmediateRetry(targetRow, targetCol);
+            }
+        } else if (mode == HotbarSwitchMode.ON_USE_CONFIRM) {
+            selectedRow = targetRow;
+            selectedColumn = targetCol;
+            if (targetFrontRow > 0) {
+                HotbarRowType frontRow = HotbarRowType.byInitialPhysicalRow(targetFrontRow);
+                if (!executeRowSwapToFront(frontRow, targetCol)) {
+                    scheduleImmediateRetry(frontRow, targetCol);
+                }
+            } else {
+                applyVanillaSelectedSlot(targetCol);
+            }
+        } else if (mode == HotbarSwitchMode.SINGLE_RESTORE) {
+            selectedRow = targetRow;
+            selectedColumn = targetCol;
+            if (hadBorrow && targetRow != HotbarRowType.HOTBAR) {
+                if (!executeSingleBorrowToHand(targetRow, targetCol)) {
+                    scheduleImmediateRetry(targetRow, targetCol);
+                }
+            } else {
+                applyVanillaSelectedSlot(targetCol);
+            }
+        }
+    }
+
+    /**
+     * 供 ClientSort 判定某个容器槽位是否属于“快捷栏”：
+     * 未开启兼容、非玩家背包槽位或处于非背包标签的创造模式面板时返回 null，交由 ClientSort 原逻辑处理。
+     */
+    public Boolean resolveClientSortHotbarSlot(Slot slot) {
+        if (!LongHotbarMod.isActive() || !isInGameContext() || slot == null) {
+            return null;
+        }
+        if (config.clientSortCompatMode == HotbarClientSortCompatMode.DISABLED) {
+            return null;
+        }
+        if (!(slot.container instanceof Inventory)) {
+            return null;
+        }
+        if (ClientScreens.current(mc) instanceof CreativeModeInventoryScreen creative
+                && !hasCreativeBackpackSlots(creative)) {
+            return null;
+        }
+        int containerSlot = slot.getContainerSlot();
+        if (containerSlot < 0 || containerSlot >= TOTAL_ROWS * SLOTS_PER_BAR) {
+            return null;
+        }
+        int visualRow = resolveVisualRowAtPhysicalSlot(containerSlot);
+        if (config.clientSortHotbarScope == HotbarClientSortScope.ALL_DISPLAYED_ROWS) {
+            return displayedRows().contains(HotbarRowType.byInitialPhysicalRow(visualRow));
+        }
+        return visualRow == 0;
+    }
+
+    /** 在 ClientSort 开始执行玩家背包整理时登记，待其操作队列结束后同步重排视觉行顺序。 */
+    public void onClientSortOperatorStarted(Object operator) {
+        if (!LongHotbarMod.isActive()
+                || !config.clientSortReorderAfterSort
+                || !isInGameContext()) {
+            return;
+        }
+        Slot originSlot = HotbarClientSortState.getOriginSlot(operator);
+        if (originSlot == null || !(originSlot.container instanceof Inventory)) {
+            return;
+        }
+        int containerSlot = originSlot.getContainerSlot();
+        if (containerSlot < 0 || containerSlot >= TOTAL_ROWS * SLOTS_PER_BAR) {
+            return;
+        }
+        Boolean resolved = resolveClientSortHotbarSlot(originSlot);
+        pendingReorderHotbarScope =
+                resolved != null ? resolved.booleanValue() : containerSlot < SLOTS_PER_BAR;
+        pendingReorderAfterClientSort = true;
+    }
+
+    private void flushPendingClientSortReorder() {
+        if (!pendingReorderAfterClientSort || HotbarClientSortState.isOperatingClient()) {
+            return;
+        }
+        boolean targetHotbarScope = pendingReorderHotbarScope;
+        pendingReorderAfterClientSort = false;
+        reorderVisualRowsAfterSort(targetHotbarScope);
+    }
+
+    private void reorderVisualRowsAfterSort(boolean targetHotbarScope) {
+        if (!LongHotbarMod.isActive() || !config.clientSortReorderAfterSort || !isInGameContext()) {
+            return;
+        }
+        if (config.switchMode != HotbarSwitchMode.ROW_SWAP
+                && config.switchMode != HotbarSwitchMode.ON_USE_CONFIRM) {
+            return;
+        }
+        int[] fillOrder = {1, 2, 3, 0};
+        List<Integer> targetVisualRows = new ArrayList<>(TOTAL_ROWS);
+        List<Integer> targetPhysicalRows = new ArrayList<>(TOTAL_ROWS);
+        for (int row : fillOrder) {
+            if (isVisualRowClientSortHotbar(row) == targetHotbarScope) {
+                targetVisualRows.add(row);
+            }
+            int mappedInitial = findInitialRowAtPhysical(row);
+            boolean physIsHotbar = mappedInitial >= 0
+                    ? isVisualRowClientSortHotbar(mappedInitial)
+                    : (row == 0);
+            if (physIsHotbar == targetHotbarScope) {
+                targetPhysicalRows.add(row);
+            }
+        }
+        if (targetVisualRows.size() > 1 && targetVisualRows.size() == targetPhysicalRows.size()) {
+            for (int i = 0; i < targetVisualRows.size(); i++) {
+                visualRowToPhysicalRow[targetVisualRows.get(i)] = targetPhysicalRows.get(i);
+            }
+        }
+        int frontInitial = findInitialRowAtPhysical(0);
+        if (frontInitial >= 0 && !pendingSwap) {
+            selectedRow = HotbarRowType.byInitialPhysicalRow(frontInitial);
+        }
+    }
+
+    private boolean isVisualRowClientSortHotbar(int initialRow) {
+        if (config.clientSortCompatMode != HotbarClientSortCompatMode.DISABLED
+                && config.clientSortHotbarScope == HotbarClientSortScope.ALL_DISPLAYED_ROWS) {
+            return displayedRows().contains(HotbarRowType.byInitialPhysicalRow(initialRow));
+        }
+        return initialRow == 0;
     }
 
     /** 一键重置视觉映射，直接重新对齐当前真实背包排布（不发任何背包交换包）。 */
@@ -258,17 +537,7 @@ public final class HotbarController {
             return true;
         }
 
-        selectedColumn = col;
-        if (config.switchMode == HotbarSwitchMode.ROW_SWAP
-                && visualRowToPhysicalRow[selectedRow.initialPhysicalRow()] != 0) {
-            if (!executeRowSwapToFront(selectedRow, col)) {
-                scheduleImmediateRetry(selectedRow, col);
-            }
-            return true;
-        }
-        if (visualRowToPhysicalRow[selectedRow.initialPhysicalRow()] == 0 && borrowedHotbarSlot < 0) {
-            applyVanillaSelectedSlot(col);
-        }
+        selectRowAndColumn(selectedRow, col, true);
         return true;
     }
 
@@ -362,21 +631,27 @@ public final class HotbarController {
         if (ClientScreens.hasScreenOrOverlay(mc)) {
             return;
         }
-        boolean wantAction = mc.options.keyAttack.isDown() || mc.options.keyUse.isDown();
-        if (!wantAction) {
-            return;
-        }
+        boolean attackOrUse = isKeyTriggered(mc.options.keyAttack) || isKeyTriggered(mc.options.keyUse);
+        boolean itemAction =
+                attackOrUse
+                        || isKeyTriggered(mc.options.keyDrop)
+                        || isKeyTriggered(mc.options.keySwapOffhand)
+                        || isKeyTriggered(mc.options.keyPickItem);
         if (pendingSwap) {
-            flushPendingSwap();
+            if (itemAction || System.nanoTime() >= pendingDeadlineNanos) {
+                flushPendingSwap();
+            }
             return;
         }
-        if (config.switchMode == HotbarSwitchMode.ON_USE_CONFIRM
+        if (attackOrUse
+                && config.switchMode == HotbarSwitchMode.ON_USE_CONFIRM
                 && visualRowToPhysicalRow[selectedRow.initialPhysicalRow()] != 0) {
             executeRowSwapToFront(selectedRow, selectedColumn);
         }
     }
 
     public void tick() {
+        flushPendingClientSortReorder();
         if (!LongHotbarMod.isActive() || !isInGameContext()) {
             return;
         }
@@ -385,9 +660,20 @@ public final class HotbarController {
             selectRowAndColumn(HotbarRowType.HOTBAR, selectedColumn, true);
         }
 
+        flushDuePendingSwap();
+    }
+
+    public void flushDuePendingSwap() {
+        if (!LongHotbarMod.isActive() || !isInGameContext()) {
+            return;
+        }
         if (pendingSwap && System.nanoTime() >= pendingDeadlineNanos) {
             flushPendingSwap();
         }
+    }
+
+    private static boolean isKeyTriggered(KeyMapping key) {
+        return key != null && (key.isDown() || ((KeyMappingAccessor) key).longHotbar$getClickCount() > 0);
     }
 
     public boolean stepDisplayedRow(int delta) {
@@ -472,16 +758,11 @@ public final class HotbarController {
         selectedColumn = targetCol;
 
         if (mode == HotbarSwitchMode.SINGLE_KEEP) {
+            pendingSwap = false;
             if (targetRow == HotbarRowType.HOTBAR) {
                 applyVanillaSelectedSlot(targetCol);
-            } else {
-                int invSlot = targetRow.initialPhysicalRow() * SLOTS_PER_BAR + targetCol;
-                int hotbarSlot = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
-                if (executeSingleSlotSwap(invSlot, hotbarSlot)) {
-                    selectedRow = HotbarRowType.HOTBAR;
-                    selectedColumn = hotbarSlot;
-                    applyVanillaSelectedSlot(hotbarSlot);
-                }
+            } else if (!executeSingleKeepToHand(targetRow, targetCol)) {
+                scheduleImmediateRetry(targetRow, targetCol);
             }
             return;
         }
@@ -500,36 +781,90 @@ public final class HotbarController {
         }
     }
 
-    private void flushPendingSwap() {
+    private boolean flushPendingSwap() {
         HotbarRowType targetRow = pendingTargetRow;
         int targetCol = pendingTargetColumn;
         HotbarSwitchMode mode = config.switchMode;
         if (executeSwapForMode(mode, targetRow, targetCol)) {
             pendingSwap = false;
+            return true;
         }
+        return false;
     }
 
     private boolean executeSwapForMode(HotbarSwitchMode mode, HotbarRowType targetRow, int targetCol) {
         return switch (mode) {
             case ROW_SWAP -> executeRowSwapToFront(targetRow, targetCol);
             case SINGLE_RESTORE -> executeSingleBorrowToHand(targetRow, targetCol);
-            case SINGLE_KEEP, ON_USE_CONFIRM -> true;
+            case SINGLE_KEEP -> executeSingleKeepToHand(targetRow, targetCol);
+            case ON_USE_CONFIRM -> true;
         };
     }
 
-    private boolean executeRowSwapToFront(HotbarRowType targetRow, int targetCol) {
-        int targetInitialRow = targetRow.initialPhysicalRow();
-        int currentPhysicalRow = visualRowToPhysicalRow[targetInitialRow];
-        if (currentPhysicalRow == 0) {
+    private boolean executeSingleKeepToHand(HotbarRowType targetRow, int targetCol) {
+        if (targetRow == HotbarRowType.HOTBAR) {
             applyVanillaSelectedSlot(targetCol);
             return true;
         }
         if (!canSendInventoryPackets()) {
             return false;
         }
-        AbstractContainerMenu handler = mc.player.inventoryMenu;
+        int invSlot = targetRow.initialPhysicalRow() * SLOTS_PER_BAR + targetCol;
+        int hotbarSlot = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
+        if (!executeSingleSlotSwap(invSlot, hotbarSlot)) {
+            return false;
+        }
+        selectedRow = HotbarRowType.HOTBAR;
+        selectedColumn = hotbarSlot;
+        applyVanillaSelectedSlot(hotbarSlot);
+        return true;
+    }
+
+    private void resyncSelectionToPhysicalFront() {
+        if (mc.player == null) {
+            return;
+        }
+        int vanillaSelected = clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
+        HotbarSwitchMode mode = config.switchMode;
+        if (mode == HotbarSwitchMode.ROW_SWAP) {
+            int frontInitial = findInitialRowAtPhysical(0);
+            selectedRow = frontInitial >= 0 ? HotbarRowType.byInitialPhysicalRow(frontInitial) : HotbarRowType.HOTBAR;
+            selectedColumn = vanillaSelected;
+        } else if (mode == HotbarSwitchMode.SINGLE_RESTORE) {
+            if (borrowedHotbarSlot >= 0 && borrowedBackpackInitialSlot >= SLOTS_PER_BAR) {
+                selectedRow = HotbarRowType.byInitialPhysicalRow(borrowedBackpackInitialSlot / SLOTS_PER_BAR);
+                selectedColumn = borrowedBackpackInitialSlot % SLOTS_PER_BAR;
+            } else {
+                selectedRow = HotbarRowType.HOTBAR;
+                selectedColumn = vanillaSelected;
+            }
+        } else if (mode == HotbarSwitchMode.SINGLE_KEEP) {
+            selectedRow = HotbarRowType.HOTBAR;
+            selectedColumn = vanillaSelected;
+        }
+    }
+
+    private boolean executeRowSwapToFront(HotbarRowType targetRow, int targetCol) {
+        if (!canSendInventoryPackets()) {
+            return false;
+        }
+        return executeRowSwapToFrontUsingMenu(mc.player.inventoryMenu, targetRow, targetCol);
+    }
+
+    private boolean executeRowSwapToFrontUsingMenu(
+            AbstractContainerMenu handler, HotbarRowType targetRow, int targetCol) {
+        int targetInitialRow = targetRow.initialPhysicalRow();
+        int currentPhysicalRow = visualRowToPhysicalRow[targetInitialRow];
+        if (currentPhysicalRow == 0) {
+            applyVanillaSelectedSlot(targetCol);
+            return true;
+        }
+        if (!canSendMenuPackets(handler)) {
+            return false;
+        }
         Inventory inventory = mc.player.getInventory();
         int holderInitialRow = findInitialRowAtPhysical(0);
+        int[] screenSlots = new int[SLOTS_PER_BAR];
 
         for (int i = 0; i < SLOTS_PER_BAR; i++) {
             int backpackInvSlot = currentPhysicalRow * SLOTS_PER_BAR + i;
@@ -537,7 +872,10 @@ public final class HotbarController {
             if (screenSlot.isEmpty()) {
                 return false;
             }
-            GuiCompat.swapSlot(mc, handler.containerId, screenSlot.getAsInt(), i, mc.player);
+            screenSlots[i] = screenSlot.getAsInt();
+        }
+        for (int i = 0; i < SLOTS_PER_BAR; i++) {
+            GuiCompat.swapSlot(mc, handler.containerId, screenSlots[i], i, mc.player);
         }
 
         if (holderInitialRow >= 0) {
@@ -605,15 +943,21 @@ public final class HotbarController {
     }
 
     private boolean returnBorrowedSlot() {
+        if (!canSendInventoryPackets()) {
+            return false;
+        }
+        return returnBorrowedSlotUsingMenu(mc.player.inventoryMenu);
+    }
+
+    private boolean returnBorrowedSlotUsingMenu(AbstractContainerMenu handler) {
         if (borrowedHotbarSlot < 0 || borrowedBackpackInitialSlot < SLOTS_PER_BAR) {
             borrowedHotbarSlot = -1;
             borrowedBackpackInitialSlot = -1;
             return true;
         }
-        if (!canSendInventoryPackets()) {
+        if (!canSendMenuPackets(handler)) {
             return false;
         }
-        AbstractContainerMenu handler = mc.player.inventoryMenu;
         OptionalInt screenSlot = handler.findSlot(mc.player.getInventory(), borrowedBackpackInitialSlot);
         if (screenSlot.isEmpty()) {
             return false;
@@ -628,8 +972,16 @@ public final class HotbarController {
         if (!canSendInventoryPackets()) {
             return;
         }
-        if (borrowedHotbarSlot >= 0) {
-            returnBorrowedSlot();
+        int fallbackCol = mc.player == null ? selectedColumn : clampSlot(GuiCompat.selectedSlot(mc.player.getInventory()));
+        restoreAllSwappedToIdentity(mc.player.inventoryMenu, fallbackCol);
+    }
+
+    private boolean restoreAllSwappedToIdentity(AbstractContainerMenu handler, int fallbackCol) {
+        if (!canSendMenuPackets(handler)) {
+            return false;
+        }
+        if (borrowedHotbarSlot >= 0 && !returnBorrowedSlotUsingMenu(handler)) {
+            return false;
         }
         for (int guard = 0; guard < TOTAL_ROWS + 2; guard++) {
             int holderAtZero = findInitialRowAtPhysical(0);
@@ -638,8 +990,9 @@ public final class HotbarController {
                 if (occupantInHolderHome < 0 || occupantInHolderHome == holderAtZero) {
                     break;
                 }
-                if (!executeRowSwapToFront(HotbarRowType.byInitialPhysicalRow(occupantInHolderHome), selectedColumn)) {
-                    break;
+                if (!executeRowSwapToFrontUsingMenu(
+                        handler, HotbarRowType.byInitialPhysicalRow(occupantInHolderHome), fallbackCol)) {
+                    return false;
                 }
                 continue;
             }
@@ -653,13 +1006,14 @@ public final class HotbarController {
             if (mismatched < 0) {
                 break;
             }
-            if (!executeRowSwapToFront(HotbarRowType.byInitialPhysicalRow(mismatched), selectedColumn)) {
-                break;
+            if (!executeRowSwapToFrontUsingMenu(handler, HotbarRowType.byInitialPhysicalRow(mismatched), fallbackCol)) {
+                return false;
             }
         }
         if (visualRowToPhysicalRow[0] != 0) {
-            executeRowSwapToFront(HotbarRowType.HOTBAR, clampSlot(GuiCompat.selectedSlot(mc.player.getInventory())));
+            return executeRowSwapToFrontUsingMenu(handler, HotbarRowType.HOTBAR, fallbackCol);
         }
+        return true;
     }
 
     private int chooseBorrowHotbarSlot() {
@@ -681,6 +1035,56 @@ public final class HotbarController {
         }
         AbstractContainerMenu handler = mc.player.containerMenu;
         return handler == mc.player.inventoryMenu && handler.getCarried().isEmpty();
+    }
+
+    private boolean canSendMenuPackets(AbstractContainerMenu handler) {
+        if (!isInGameContext() || mc.player.isSpectator() || handler == null) {
+            return false;
+        }
+        return handler == mc.player.containerMenu && handler.getCarried().isEmpty();
+    }
+
+    private boolean hasSwappedPhysicalState() {
+        if (borrowedHotbarSlot >= 0) {
+            return true;
+        }
+        for (int i = 0; i < TOTAL_ROWS; i++) {
+            if (visualRowToPhysicalRow[i] != i) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int resolveVisualRowAtPhysicalSlot(int containerSlot) {
+        int physRow = containerSlot / SLOTS_PER_BAR;
+        HotbarSwitchMode mode = config.switchMode;
+        if (mode == HotbarSwitchMode.ROW_SWAP || mode == HotbarSwitchMode.ON_USE_CONFIRM) {
+            int initialRow = findInitialRowAtPhysical(physRow);
+            return initialRow >= 0 ? initialRow : physRow;
+        }
+        if (mode == HotbarSwitchMode.SINGLE_RESTORE
+                && borrowedHotbarSlot >= 0
+                && borrowedBackpackInitialSlot >= SLOTS_PER_BAR) {
+            if (containerSlot == borrowedHotbarSlot) {
+                return borrowedBackpackInitialSlot / SLOTS_PER_BAR;
+            }
+            if (containerSlot == borrowedBackpackInitialSlot) {
+                return 0;
+            }
+        }
+        return physRow;
+    }
+
+    private static boolean hasCreativeBackpackSlots(CreativeModeInventoryScreen creative) {
+        for (Slot slot : creative.getMenu().slots) {
+            if (slot.container instanceof Inventory
+                    && slot.getContainerSlot() >= SLOTS_PER_BAR
+                    && slot.getContainerSlot() < TOTAL_ROWS * SLOTS_PER_BAR) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void applyVanillaSelectedSlot(int slot) {

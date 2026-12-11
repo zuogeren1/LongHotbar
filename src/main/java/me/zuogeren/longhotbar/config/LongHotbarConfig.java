@@ -8,6 +8,8 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import me.zuogeren.longhotbar.hotbar.HotbarClientSortCompatMode;
+import me.zuogeren.longhotbar.hotbar.HotbarClientSortScope;
 import me.zuogeren.longhotbar.hotbar.HotbarLayoutMode;
 import me.zuogeren.longhotbar.hotbar.HotbarRowType;
 import me.zuogeren.longhotbar.hotbar.HotbarSwitchMode;
@@ -31,6 +33,10 @@ public final class LongHotbarConfig {
     public boolean showTopRow = false;
     public HotbarSwitchMode switchMode = HotbarSwitchMode.ROW_SWAP;
     public int debounceMs = 100;
+    public boolean instantVisualHeldItem = false;
+    public HotbarClientSortCompatMode clientSortCompatMode = HotbarClientSortCompatMode.SLOT_MAPPING;
+    public HotbarClientSortScope clientSortHotbarScope = HotbarClientSortScope.FIRST_BAR_ONLY;
+    public boolean clientSortReorderAfterSort = true;
     public boolean numberKeysReturnFirstBar = true;
     public int boostScrollStep = 3;
     public boolean autoFitWidth = true;
@@ -82,6 +88,12 @@ public final class LongHotbarConfig {
         }
         if (switchMode == null) {
             switchMode = HotbarSwitchMode.ROW_SWAP;
+        }
+        if (clientSortCompatMode == null) {
+            clientSortCompatMode = HotbarClientSortCompatMode.SLOT_MAPPING;
+        }
+        if (clientSortHotbarScope == null) {
+            clientSortHotbarScope = HotbarClientSortScope.FIRST_BAR_ONLY;
         }
         debounceMs = clampInt(debounceMs, 0, 500);
         boostScrollStep = clampInt(boostScrollStep, 1, 18);

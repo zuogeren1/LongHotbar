@@ -38,6 +38,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 //$$ import org.spongepowered.asm.mixin.injection.Slice;
 //#endif
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
 
 /**
  * 扩展快捷栏的 HUD 接管钩子。
@@ -90,6 +92,28 @@ public abstract class HotbarHudMixin {
         if (shifted) {
             GuiCompat.popPose(graphics);
         }
+    }
+
+    @WrapOperation(
+            method = "tick()V",
+            at =
+                    @At(
+                            value = "INVOKE",
+                            target =
+//#if MC >= 12105
+                                    "Lnet/minecraft/world/entity/player/Inventory;getSelectedItem()Lnet/minecraft/world/item/ItemStack;"),
+//#else
+//$$                                     "Lnet/minecraft/world/entity/player/Inventory;getSelected()Lnet/minecraft/world/item/ItemStack;"),
+//#endif
+            require = 0)
+    private ItemStack longHotbar$overrideSelectedItemNameTick(
+            Inventory instance, Operation<ItemStack> original) {
+        if (LongHotbarMod.isActive()
+                && LongHotbarMod.config().instantVisualHeldItem
+                && this.minecraft.player != null) {
+            return LongHotbarMod.controller().resolveVisualSelectedItem(this.minecraft.player);
+        }
+        return original.call(instance);
     }
 
 //#if MC >= 260400

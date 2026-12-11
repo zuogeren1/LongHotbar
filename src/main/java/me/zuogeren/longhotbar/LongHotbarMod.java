@@ -59,6 +59,7 @@ public final class LongHotbarMod implements ClientModInitializer {
         boostScrollKey = registerKey("key.long-hotbar.boost_scroll", InputConstants.KEY_LALT, category);
 
         ClientTickEvents.START_CLIENT_TICK.register(LongHotbarMod::onStartClientTick);
+        ClientTickEvents.END_CLIENT_TICK.register(LongHotbarMod::onEndClientTick);
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> controller.onResetWorldOrPlayer());
     }
 
@@ -86,6 +87,13 @@ public final class LongHotbarMod implements ClientModInitializer {
 
         handleHotkeys(mc);
         controller.tick();
+    }
+
+    private static void onEndClientTick(Minecraft mc) {
+        if (controller == null || mc.player != lastPlayer || mc.level != lastLevel) {
+            return;
+        }
+        controller.flushDuePendingSwap();
     }
 
     private static void handleHotkeys(Minecraft mc) {

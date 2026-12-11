@@ -2,12 +2,19 @@
 	"required": true,
 	"minVersion": "0.8",
 	"package": "me.zuogeren.longhotbar.mixin",
+	"plugin": "me.zuogeren.longhotbar.mixin.LongHotbarMixinPlugin",
 	"compatibilityLevel": "${mixin_compatibility_level}",
 	"mixins": [],
 	"client": [
+		"HotbarClientSortCreativeMixin",
+		"HotbarClientSortMixin",
+		"HotbarClientSortSurvivalMixin",
+		"HotbarHandItemMixin",
 		"HotbarHudMixin",
 		"HotbarMouseMixin",
 		"HotbarMinecraftMixin",
+		"HotbarScreenMixin",
+		"KeyMappingAccessor",
 		"MultiPlayerGameModeAccessor"
 	],
 	"injectors": {

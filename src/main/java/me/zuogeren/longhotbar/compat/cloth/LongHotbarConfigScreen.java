@@ -15,6 +15,8 @@ import me.shedaniel.clothconfig2.gui.entries.TooltipListEntry;
 import me.shedaniel.clothconfig2.impl.builders.SubCategoryBuilder;
 import me.zuogeren.longhotbar.LongHotbarMod;
 import me.zuogeren.longhotbar.config.LongHotbarConfig;
+import me.zuogeren.longhotbar.hotbar.HotbarClientSortCompatMode;
+import me.zuogeren.longhotbar.hotbar.HotbarClientSortScope;
 import me.zuogeren.longhotbar.hotbar.HotbarLayoutMode;
 import me.zuogeren.longhotbar.hotbar.HotbarRowType;
 import me.zuogeren.longhotbar.hotbar.HotbarSwitchMode;
@@ -173,6 +175,15 @@ public final class LongHotbarConfigScreen {
 
         category.addEntry(entryBuilder
                 .startBooleanToggle(
+                        GuiCompat.translatable("config.long-hotbar.option.instant_visual_held_item"),
+                        config.instantVisualHeldItem)
+                .setDefaultValue(defaults.instantVisualHeldItem)
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.instant_visual_held_item.tooltip"))
+                .setSaveConsumer(value -> config.instantVisualHeldItem = value)
+                .build());
+
+        category.addEntry(entryBuilder
+                .startBooleanToggle(
                         GuiCompat.translatable("config.long-hotbar.option.number_keys_return_first_bar"),
                         config.numberKeysReturnFirstBar)
                 .setDefaultValue(defaults.numberKeysReturnFirstBar)
@@ -190,6 +201,37 @@ public final class LongHotbarConfigScreen {
                 .setTextGetter(value -> GuiCompat.translatable("config.long-hotbar.unit.slots", value))
                 .setTooltip(GuiCompat.translatable("config.long-hotbar.option.boost_scroll_step.tooltip"))
                 .setSaveConsumer(value -> config.boostScrollStep = value)
+                .build());
+
+        category.addEntry(entryBuilder
+                .startEnumSelector(
+                        GuiCompat.translatable("config.long-hotbar.option.clientsort_compat_mode"),
+                        HotbarClientSortCompatMode.class,
+                        config.clientSortCompatMode)
+                .setDefaultValue(defaults.clientSortCompatMode)
+                .setEnumNameProvider(value -> enumLabel("clientsort_compat_mode", value))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.clientsort_compat_mode.tooltip"))
+                .setSaveConsumer(value -> config.clientSortCompatMode = value)
+                .build());
+
+        category.addEntry(entryBuilder
+                .startEnumSelector(
+                        GuiCompat.translatable("config.long-hotbar.option.clientsort_hotbar_scope"),
+                        HotbarClientSortScope.class,
+                        config.clientSortHotbarScope)
+                .setDefaultValue(defaults.clientSortHotbarScope)
+                .setEnumNameProvider(value -> enumLabel("clientsort_hotbar_scope", value))
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.clientsort_hotbar_scope.tooltip"))
+                .setSaveConsumer(value -> config.clientSortHotbarScope = value)
+                .build());
+
+        category.addEntry(entryBuilder
+                .startBooleanToggle(
+                        GuiCompat.translatable("config.long-hotbar.option.clientsort_reorder_after_sort"),
+                        config.clientSortReorderAfterSort)
+                .setDefaultValue(defaults.clientSortReorderAfterSort)
+                .setTooltip(GuiCompat.translatable("config.long-hotbar.option.clientsort_reorder_after_sort.tooltip"))
+                .setSaveConsumer(value -> config.clientSortReorderAfterSort = value)
                 .build());
     }
 
