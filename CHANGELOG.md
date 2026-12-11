@@ -1,3 +1,12 @@
+## LongHotbar 1.1.0
+
+- **Instant Held Item Preview** (`instantVisualHeldItem`, off by default): immediately previews the extended-hotbar selection in first-person hands and the HUD item name tooltip while scrolling, without waiting for debounce or server sync.
+- **ClientSort Integration**:
+  - Added compatibility modes (`SLOT_MAPPING`, `AUTO_RESTORE_ON_SCREEN`, `DISABLED`) and hotbar protection scope (`FIRST_BAR_ONLY`, `ALL_DISPLAYED_ROWS`).
+  - Added automatic post-sort row reordering (`clientSortReorderAfterSort`, on by default) so HUD row mappings align with the sorted backpack order after sorting.
+- **Server Sync & Debounce Fixes**:
+  - Fixed missed debounced hotbar swaps on quick clicks, drop (`Q`), swap-offhand (`F`), middle-click pick item, number keys, and container screen openings, and added end-of-tick debounce flushing.
+
 ## LongHotbar 1.0.0
 
 - Display and directly use 1–3 extra backpack rows (up to 36 slots) on the HUD alongside the main hotbar.
